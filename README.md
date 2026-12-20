@@ -1,54 +1,112 @@
-# Lil Buddy 🗄️
+<h1 align="center">Lil Buddy</h1>
 
-A Pip-Boy-flavored terminal sysadmin guru with a face: pi + DeepSeek, on macOS
-and Linux, in zsh, bash or fish.
+<p align="center">
+  <b>A pocket-sized sysadmin with a CRT for a head.</b><br>
+  Ask your terminal a question. A small green robot switches on, pokes around your machine<br>
+  without touching anything, and hands you the one right command.
+</p>
 
-Type `lil how do I …` and a little CRT-headed robot switches on, thinks out
-loud, pokes at your machine through a strictly read-only probe, and decrypts a
-punchy answer onto your screen — with an interactive command scratchpad when
-the answer is something you can run. A reference guru for shells, CLIs, and
-*nix ops; not a coding agent.
+<p align="center">
+  <img src="assets/demo.gif" alt="Lil Buddy thinking, probing the machine, then handing over a command in the scratchpad" width="820">
+</p>
 
-![Lil Buddy answering a question](assets/demo.gif)
+<p align="center">
+  <a href="#install">Install</a> ·
+  <a href="#sixty-second-tour">Tour</a> ·
+  <a href="#keys">Keys</a> ·
+  <a href="docs/README.md">Documentation</a> ·
+  <a href="docs/safety.md">How he's kept on a leash</a>
+</p>
 
-Don't have an API key handy? `lil --demo` plays the whole thing back offline.
+---
 
-## Features
+```sh
+lil what is hogging port 8080
+```
 
-- **He shows his work** — while pi runs, a live panel shows what is actually
-  happening: the model's reasoning scrolling past as it is generated, every
-  `probe` command he runs on your machine (and a red `✗ BLOCKED` when the
-  read-only guard slaps one down), a token pulse, the clock. None of it is
-  canned animation; every row is driven by pi's event stream.
-- **He has moods** — eyes up while thinking, a visor sweep while probing, a
-  wink when he's done, a squint and a red antenna under heavy load. Press a
-  key while he's working and he'll tell you what he thinks of that.
-- **Answers stream in** — each line decrypts onto the screen as the model
-  writes it, then the panel switches off like a CRT. What's left in your
-  scrollback is the same clean answer screen as always.
-- **Command scratchpad** — when the answer ends in a `lilcmd` block, the
-  command is offered in a framed box you can **run** (in *this* shell: your
-  aliases, your cwd, your history), **copy**, **edit** on your prompt, or
-  **dismiss** — or just keep typing to ask a follow-up in the same session.
-- **This one bites** — destructive commands (`rm -rf`, `dd`, `mkfs`, forced
-  pushes…) turn the box red and need a second tap of RUN.
-- **No quoting gymnastics** — bare `lil` opens an input line; in zsh,
-  `lil what does *.log match?` just works.
-- **Terminal-aware** — a 24h fingerprint of your env (OS, shell, userland,
-  init system, package manager, clipboard tool, tool versions) is appended to
-  every prompt, so answers match this machine.
-- **Context on demand** — clipboard and terminal scrollback are snapshotted at
-  invocation and read by pi only if the question needs them.
-- **Fully isolated** — its own `pi/` config dir (`PI_CODING_AGENT_DIR`); your
-  main `~/.pi/agent` is never touched.
-- **He looks; you decide** — pi's built-in `bash`/`edit`/`write` tools are
-  disabled twice over. The only way he touches your machine is the guarded
-  `probe` tool: read-only inspection commands (and `<tool> --version` /
-  `--help`) just run; anything else stops and shows you the exact command,
-  and runs only if you press `y`. `sudo` is always refused. The thing you
-  actually asked for still arrives in the scratchpad for you to run.
-- **Tables and colour** — comparisons render as aligned tables, and a cell
-  that names a colour is shown in it.
+That's the whole interface. `lil`, then a question, in plain words, no quotes.
+
+Lil Buddy is a quick-reference guru for shells, CLIs and \*nix operations —
+"what was that `tar` flag", "why is this unit failing", "how do I do X on
+*this* box". He is [pi] running DeepSeek V4 Flash behind a Pip-Boy-flavoured
+persona, wrapped in a terminal UI with far more personality than a sysadmin
+tool has any right to. macOS and Linux; zsh, bash and fish.
+
+He is **not** a coding agent. He looks, he explains, he recommends. *You* pull
+the trigger.
+
+No API key handy? `lil --demo` plays the whole show offline.
+
+## Sixty-second tour
+
+### He shows his work
+
+While the model runs you get a live panel, and nothing on it is canned
+animation — every row is driven by a real event from pi's stream.
+
+<p align="center"><img src="assets/panel.png" alt="The live panel: the robot, a decrypting status line, his reasoning scrolling past, a probe command with its timing, and a token pulse" width="760"></p>
+
+| Row | What it is |
+|---|---|
+| `☢ OVERSEER IS THINKING ▊` | What he says: the stage he's in, decrypting out of glyph junk |
+| `┊ …so the PID is real, not a guess.` | What he thinks: the model's actual reasoning, as it's generated |
+| `▸ PROBE ss -ltnp … ✓ 340ms` | What he touches: every command he runs on your machine |
+| `▁▂▅▇▃ 00:03 98 tok v4-flash` | Pulse of streamed output, the clock, tokens, the model |
+
+He has moods, too: eyes up while thinking, a visor sweep while probing, a
+chatty mouth while writing, a wink when he's done, a squint and a red antenna
+when things drag. Press a key while he's busy and he will tell you what he
+thinks of that.
+
+### Then he hands you a command
+
+The answer decrypts onto the screen line by line, the panel switches off like
+an old CRT, and what's left in your scrollback is a clean answer. If the
+answer boils down to something runnable, it arrives in the **scratchpad**:
+
+<p align="center"><img src="assets/answer.png" alt="A finished answer with the command offered in a framed scratchpad box stamped AWAITING ORDERS" width="760"></p>
+
+**Run** it in *this* shell (your aliases, your `cd`, your history), **copy**
+it, **edit** it on your prompt, **dismiss** it — or just start typing to ask a
+follow-up in the same conversation.
+
+### This one bites
+
+Ask for something destructive and the box turns red. RUN needs a second tap,
+and the first one stands down by itself after four seconds.
+
+<p align="center"><img src="assets/danger.png" alt="A red scratchpad around a recursive rm command, stamped PRESS RUN AGAIN TO CONFIRM" width="760"></p>
+
+### He looks. You decide.
+
+He can inspect your machine, and that is all he can do. Read-only commands
+just run. Anything else stops and shows you the exact command, and runs only
+if you press `y`:
+
+<p align="center"><img src="assets/ask.png" alt="The robot, wide-eyed, asking permission to run nginx -t, with y allow and n deny" width="760"></p>
+
+And when nobody's there to ask — or he tries his luck with `sudo` — the guard
+simply says no:
+
+<p align="center"><img src="assets/blocked.png" alt="A probe row reading brew install eza, marked BLOCKED in red, the robot wide-eyed" width="760"></p>
+
+This isn't the persona being polite. pi's `bash`, `edit` and `write` tools are
+switched off in two separate places, and the one tool he has left runs through
+a guard with its own test suite. The details are in
+[docs/safety.md](docs/safety.md).
+
+### Answers that fit your box
+
+Every question travels with a fingerprint of this machine — OS, shell,
+userland, init system, package manager, tool versions — so you get `ss` on
+Linux and `lsof` on a Mac, `apt` or `brew` or `pacman`, bash syntax or fish
+syntax, without having to say so. Comparisons come back as real tables, and a
+cell that names a colour is painted in it:
+
+<p align="center"><img src="assets/table.png" alt="An answer rendered as an aligned table whose colour-name cells are shown in those colours, with a token and cost meter under the scratchpad" width="760"></p>
+
+That `3,920 tok  $0.0006` in the corner is the whole conversation's bill so
+far. He is cheap to keep around.
 
 ## Install
 
@@ -56,174 +114,123 @@ Don't have an API key handy? `lil --demo` plays the whole thing back offline.
 curl -fsSL https://raw.githubusercontent.com/aschanken/lilbuddy/main/install.sh | sh
 ```
 
-or, from a clone:
+or from a clone:
 
 ```sh
 git clone https://github.com/aschanken/lilbuddy && sh lilbuddy/install.sh
 ```
 
-One POSIX-sh installer for every platform and shell. It:
+One POSIX-sh installer for every platform and shell. It checks for Node and
+[pi] (and installs pi for you, without sudo), wires up the shells you use, and
+drops a `lil` launcher in `~/.local/bin`. It asks before anything that needs
+your password, and it's idempotent — run it again whenever.
 
-1. detects your OS and package manager,
-2. checks for Node and [pi], installs pi for you (no sudo — it falls back to
-   `~/.local` when the global npm prefix isn't writable), and offers the exact
-   command for anything that needs your password,
-3. wires up every shell you use — your login shell, the shell you ran it
-   from, and any other supported shell you already have a config for,
-4. drops a `lil` launcher in `~/.local/bin` for everything else.
-
-| Shell | What it touches |
-|-------|-----------------|
-| zsh | `~/.oh-my-zsh/custom/lil.zsh` if oh-my-zsh is present, otherwise one marked block in `${ZDOTDIR:-~}/.zshrc` |
-| bash | one marked block in `~/.bashrc` (`~/.bash_profile` on macOS) |
-| fish | `~/.config/fish/conf.d/lil.fish` |
-| anything else | the `~/.local/bin/lil` launcher (RUN then uses a child shell) |
-
-It is idempotent — run it again after a `git pull` or after switching shells.
-`--shell zsh,fish`, `--yes`, `--dry-run`, `--no-deps` and `--uninstall` do what
-they say; `sh install.sh --help` lists them.
-
-Then put your key where your shell can see it and open a new shell:
+Then give him a key and take him for a spin:
 
 ```sh
 export DEEPSEEK_API_KEY=sk-…        # fish: set -Ux DEEPSEEK_API_KEY sk-…
-lil --doctor                        # checks node, pi, key, clipboard, fonts
-lil --demo                          # watch him work
 ```
-
-Upgrading from the zsh-only version? Just pull — the old
-`source …/lil.zsh` line still works — or re-run the installer.
-
-## Requirements
-
-- **macOS or Linux** (WSL and Termux are detected too)
-- **Node ≥ 20** for Lil Buddy itself (no npm dependencies); current [pi]
-  wants 22.19+
-- **[pi coding agent]** (`npm i -g @earendil-works/pi-coding-agent`; verified
-  with 0.82.1 and 1.6.1)
-- **`DEEPSEEK_API_KEY`** in your environment
-- Optional: a **Nerd Font** for the robot glyph in the header (auto-detected;
-  a plain glyph is used otherwise), and on Linux a clipboard tool
-  (`wl-clipboard`, `xclip` or `xsel`) — without one, copy uses OSC 52, which
-  is also what makes copy work over SSH.
-
-## Usage
 
 ```sh
-lil how do I find what is listening on port 8080
-lil                       # ask on an input line (no shell quoting to fight)
-lil --demo [port|concept|danger|blocked|error]
 lil --doctor
-lil --update
 ```
 
-While he works:
-
-| Key | Action |
-|-----|--------|
-| Esc / Ctrl+C | stand him down |
-| anything else | poke him |
-| `y` / `n` | allow or deny a command he asks to run (anything but `y` is no) |
-
-While the scratchpad is open:
-
-| Key | Action |
-|-----|--------|
-| ⏎ / Esc / `q` | dismiss, back to your shell |
-| Ctrl+R / `r` (⌘⏎ in WezTerm) | run the command in this shell (history included) |
-| Ctrl+Y / `c` / `y` (⌘C in WezTerm) | copy the command |
-| Ctrl+E | put the command on your prompt to edit (zsh, fish; edited in place in bash 4+) |
-| any other char | start a follow-up question in the same conversation |
-
-The key legend also shows what the conversation has used so far — total
-tokens and cost, follow-ups included (for example `3,920 tok  $0.0006`). The
-figures are the ones pi reports per model call, priced from `pi/models.json`.
-
-Follow-up answers can hand over a new scratchpad command; the old box is
-stamped `SHELVED` so it is always clear which command is live.
-
-### Tuning
-
-| Variable | Effect |
-|----------|--------|
-| `LIL_MOTION=full\|compact\|off` | the full panel, the original one-line spinner, or no motion at all (compact is automatic under 64 columns or 14 rows) |
-| `LIL_RAMP=classic` | bring back the original rainbow ramp on the decrypt line |
-| `LIL_PARA_GAP=1` | a blank line between paragraphs in answers |
-| `LIL_NERD_FONT=0\|1` | override Nerd Font detection |
-| `LIL_TIMEOUT_SECS` / `LIL_HEAVY_SECS` | kill a run after 120s / show `[HEAVY LOAD]` after 25s |
-| `LIL_AUTO_UPDATE=0` | no background update check |
-| `NO_COLOR=1` | no colour; piped output is always plain |
-
-## Updates
-
-A git checkout keeps itself current. At most once a day a `lil` run starts a
-background check that fetches `origin/main` and fast-forwards; the next run
-shows one line saying what changed. It never slows an answer down and it only
-moves forward: it skips if you are on another branch or have edited tracked
-files, and it never merges, rebases or resets. `lil --update` does the same
-thing right now and tells you the result; `LIL_AUTO_UPDATE=0` turns the
-background check off. The log is `~/.cache/lil/update.log`.
-
-## How it works
-
-```
-lil "…"   (shell function: shell/lil.{zsh,bash,fish} — or bin/lil)
-   │  LIL_HANDOFF=<tmpfile>  node src/cli.mjs "…"
-   │
-   ├─ snapshot clipboard + terminal scrollback (tmux / WezTerm / kitty / zellij)
-   ├─ regenerate ~/.cache/lil/fingerprint.txt (24h TTL)
-   ├─ set WezTerm user-var LIL_SCRATCHPAD=1
-   ├─ PI_CODING_AGENT_DIR=lilbuddy/pi pi --mode json -nc \
-   │      --exclude-tools bash,edit,write \
-   │      --session ~/.cache/lil/session \
-   │      --append-system-prompt "$(fingerprint)" "<question>"
-   │        │  JSONL events → live panel (stage, thinking, tools, tokens);
-   │        │  text deltas → rendered line by line above the panel; 120s kill
-   │        └─ pi → DeepSeek V4 Flash → SYSTEM.md persona (lilbuddy/pi/SYSTEM.md)
-   │              read-only tools only: read_clipboard / read_terminal snapshots,
-   │              guarded `probe` for live inspection (strict allowlist, /bin/sh)
-   ├─ hold back the LAST lilcmd block (fence or <lilcmd> tag) for the scratchpad
-   ├─ scratchpad: run / copy / edit / dismiss / follow-up (same pi session)
-   │     run & edit → written to $LIL_HANDOFF; the shell function evals it
-   │     in YOUR shell after the engine exits
-   └─ always → clear user-var LIL_SCRATCHPAD=0
+```sh
+lil --demo
 ```
 
-Key design points:
+**You'll need:** macOS or Linux (WSL and Termux are detected too) · Node ≥ 20
+for Lil Buddy himself, 22.19+ for current pi · a [DeepSeek API key][deepseek].
+A Nerd Font and a clipboard tool are nice-to-haves; he copes without either.
 
-- **One engine, thin shells** — everything lives in dependency-free Node
-  (`src/`), which is guaranteed to be there because pi needs it. The only
-  shell-specific code is a ~40-line function per shell whose one job is to
-  run the scratchpad command in the calling shell.
-- **The answer screen is a contract** — `tests/golden/` holds renders produced
-  by the original zsh implementation; the Node renderer must match them byte
-  for byte, whole or streamed.
-- **Snapshots** — clipboard and terminal are captured *before* pi starts, so
-  the model sees your terminal, not Lil Buddy's own output.
-- **Read-only enforcement** — `--exclude-tools bash,edit,write` at invocation,
-  plus the extension pins the active tool set to
-  `read`/`probe`/`read_clipboard`/`read_terminal` on session start. `probe`
-  (guard in `pi/probe-guard.ts`) runs its read-only allowlist freely; anything
-  that writes, changes state or could run arbitrary code needs your keypress,
-  and is blocked outright when there is nobody to ask (piped output).
-- **Session-per-invocation** — each `lil` run starts a fresh pi session; the
-  scratchpad follow-ups keep that same session alive.
+Full walkthrough, options and uninstall:
+[docs/getting-started.md](docs/getting-started.md).
 
-## WezTerm / tmux enhancement (optional)
+## Keys
 
-The scratchpad reacts to plain Ctrl+R / Ctrl+Y everywhere. With WezTerm on
-macOS you can also press **⌘Enter** to run and **⌘C** to copy while the
-scratchpad is open: paste the two entries from `integrations/wezterm-lil.lua`
-into the `keys` table of your `wezterm.lua`. They are gated on the
-`LIL_SCRATCHPAD` user-var, so they only take over while the scratchpad is
-open. Inside tmux the user-var needs `set -g allow-passthrough on`.
-(`lil --doctor` checks that.) The file has a note for Linux key choices.
+**While he works**
+
+| Key | Does |
+|---|---|
+| `Esc` / `Ctrl+C` | Stand him down |
+| `y` / anything else | Allow / deny a command he's asked to run |
+| any other key | Poke him. He won't like it. |
+
+**While the scratchpad is open**
+
+| Key | Does |
+|---|---|
+| `⏎` / `Esc` / `q` | Dismiss, back to your shell |
+| `Ctrl+R` / `r` | Run the command in this shell, history included |
+| `Ctrl+Y` / `c` / `y` | Copy it |
+| `Ctrl+E` | Put it on your prompt to edit |
+| anything else | Start typing a follow-up question |
+
+In WezTerm on macOS, `⌘⏎` and `⌘C` work too
+([docs/configuration.md](docs/configuration.md#wezterm-chords)).
+
+## More things he does
+
+- **`lil` on its own** opens an input line — no shell quoting to fight. In
+  zsh, `lil what does *.log match?` just works anyway.
+- **"What does this error mean?"** Your clipboard and terminal scrollback are
+  snapshotted the moment you hit Enter; he reads them only if the question
+  needs them.
+- **Follow-ups** keep the same conversation. A new command shelves the old
+  box (`SHELVED`), so it's always clear which one is live.
+- **Pipes are plain.** `lil '…' | cat` prints clean, uncoloured text and
+  never waits on a keypress.
+- **He keeps himself current.** A git checkout fast-forwards itself in the
+  background, at most once a day. Forward only; it never touches local changes.
+- **He stays out of your pi.** His config lives in this repo's `pi/`
+  directory. Your own `~/.pi/agent` is never read or written.
+- **He mutters.** After a couple of seconds on one stage he starts rotating
+  through a pool of idle sayings. Fair warning: they are *extremely* not safe
+  for work. The answers themselves are perfectly civil.
+
+<p align="center"><img src="assets/doctor.png" alt="lil --doctor on a machine that isn't set up yet: a worried robot beside a checklist and a list of one-line fixes" width="760"></p>
+
+<p align="center"><sub><code>lil --doctor</code> on a machine that isn't set up yet. He's not happy about it either.</sub></p>
+
+## Documentation
+
+| | |
+|---|---|
+| [Getting started](docs/getting-started.md) | Requirements, install options, what the installer touches, uninstall |
+| [Using Lil Buddy](docs/usage.md) | Asking, the panel, the scratchpad, follow-ups, pipes, demos, exit codes |
+| [Configuration](docs/configuration.md) | Every environment variable, the cache directory, model, persona, sayings, updates |
+| [Safety model](docs/safety.md) | What he can and can't do, the probe guard, approvals, what leaves your machine |
+| [Architecture](docs/architecture.md) | How the pieces fit: engine, pi, event stream, renderer, the shell handoff |
+| [Troubleshooting](docs/troubleshooting.md) | When the vault link drops |
+| [Development](docs/development.md) | Tests, the frozen answer screen, extending the guard, conventions |
+
+## Under the hood, briefly
+
+```
+lil "…"            a ~40-line shell function (zsh / bash / fish)
+  └─ node src/cli.mjs          the engine: plain ESM, zero npm dependencies
+       ├─ snapshot clipboard + scrollback, fingerprint the machine
+       ├─ pi --mode json  →  DeepSeek V4 Flash  →  pi/SYSTEM.md persona
+       │      tools: read · probe (guarded) · read_clipboard · read_terminal
+       ├─ JSON events → live panel;  text → answer, rendered line by line
+       ├─ the last ```lilcmd block is held back for the scratchpad
+       └─ RUN / EDIT → written to a handoff file → your shell evals it
+```
+
+The engine is a child process, and a child can't `cd` your shell or see your
+aliases — so RUN is a handoff: the engine writes the order to a temp file and
+exits, and the shell function carries it out. That one trick is why the
+command runs as if you'd typed it. The rest is in
+[docs/architecture.md](docs/architecture.md).
 
 ## Tests
 
 ```sh
-npm test        # node --test: renderer parity, pi contract, shells, installer, guard
+npm test
 ```
+
+Renderer parity against golden files, the pi event contract, the shell
+integrations, the installer and the probe guard — all headless, no key needed.
 
 ## Uninstall
 
@@ -231,12 +238,14 @@ npm test        # node --test: renderer parity, pi contract, shells, installer, 
 sh install.sh --uninstall
 ```
 
-removes the shell integrations and the launcher. The checkout and
+Removes the shell integrations and the launcher. The checkout and
 `~/.cache/lil/` are left for you to delete.
 
 ## License
 
 MIT — see [LICENSE](LICENSE).
 
+<p align="center"><sub>Remember: a clean <code>$PATH</code> is a happy <code>$PATH</code>!</sub></p>
+
 [pi]: https://github.com/earendil-works/pi
-[pi coding agent]: https://github.com/earendil-works/pi
+[deepseek]: https://platform.deepseek.com/
