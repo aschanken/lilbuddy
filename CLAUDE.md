@@ -123,6 +123,8 @@ Key design facts:
 | `pi/probe-guard.ts` | the read-only guard (pure, unit-tested) |
 | `integrations/wezterm-lil.lua` | Cmd-chord enhancement snippet (user pastes into wezterm.lua) |
 | `sayings.txt` | seed sayings pool |
+| `docs/` | user and contributor documentation (index: `docs/README.md`) — keep it in step with behaviour changes |
+| `assets/` | README/docs screenshots: renders of the real engine (how: `docs/development.md`) |
 | `tests/golden/` | answer-screen renders from the zsh original — do not regenerate casually |
 | `tests/fake-pi.mjs` | stand-in pi binary for tests (`LIL_PI_BIN`) |
 
