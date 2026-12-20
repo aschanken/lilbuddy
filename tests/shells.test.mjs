@@ -100,9 +100,11 @@ test("install.sh: wires zsh, bash and fish; is idempotent; uninstall restores ev
   fs.writeFileSync(path.join(home, ".bashrc"), "export FOO=1\n");
   fs.writeFileSync(path.join(home, ".zshrc"), "# my zshrc");
 
-  const first = install(home, ["--shell", "all"]);
+  // An explicit list, not "all": "all" means "every shell installed here", and
+  // wiring is plain file edits that must be testable without the shells.
+  const first = install(home, ["--shell", "zsh,bash,fish"]);
   assert.equal(first.status, 0, first.stdout + first.stderr);
-  const second = install(home, ["--shell", "all"]);
+  const second = install(home, ["--shell", "zsh,bash,fish"]);
   assert.equal(second.status, 0);
 
   const zshrc = read(path.join(home, ".zshrc"));
