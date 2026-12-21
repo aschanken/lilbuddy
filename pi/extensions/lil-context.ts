@@ -4,8 +4,8 @@
 // LIL_RUNTIME, which the engine exports to pi; there is no live capture
 // inside pi.
 //
-// `local_map` serves the full detail of the local map ($LIL_RUNTIME/map.full.txt,
-// written by src/map/index.mjs); a compact summary is already in the system
+// `local_map` serves the full detail of the local map (this run's
+// $LIL_MAP_FILE, written by src/app.mjs); a compact summary is already in the system
 // prompt. Like the snapshots, it only reads lil's own cache.
 //
 // Read-only enforcement (v3): on session_start we pin the ACTIVE tool set to
@@ -23,11 +23,13 @@ const MAX_CHARS = 8000;
 
 // The map's detail file is split into "### <title>" sections; a topic keeps
 // the sections whose title mentions it.
+// The engine hands each run its own file (LIL_MAP_FILE); absent means the map
+// is off or the survey failed this time — never fall back to another run's.
 function mapDetail(topic: string | undefined): string {
-  const runtime = process.env.LIL_RUNTIME;
-  if (!runtime) return "no local map available";
+  const file = process.env.LIL_MAP_FILE;
+  if (!file) return "no local map available";
   let text: string;
-  try { text = readFileSync(join(runtime, "map.full.txt"), "utf8"); } catch { return "no local map available"; }
+  try { text = readFileSync(file, "utf8"); } catch { return "no local map available (turned off, or the survey failed this run)"; }
   const want = (topic || "").trim().toLowerCase();
   if (want) {
     const sections = text.split(/\n(?=### )/).filter((s) => s.startsWith("### "));

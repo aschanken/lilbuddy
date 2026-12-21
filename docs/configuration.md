@@ -55,6 +55,7 @@ when you see them; don't set them yourself.
 | `LIL_HANDOFF` | shell function | The temp file the engine writes RUN and EDIT orders to. On the way in it carries your aliases and functions (first line `#lil-context`); the engine reads them, then clears the file. |
 | `LIL_EDIT` | shell function | `1` when this shell can put a command on the prompt |
 | `LIL_ASK_DIR` | engine, for pi | Where the probe tool leaves approval requests. Empty when nobody can answer. |
+| `LIL_MAP_FILE` | engine, for pi | This run's map detail for the `local_map` tool. Empty when the map is off or the survey failed. |
 | `PI_CODING_AGENT_DIR` | engine, for pi | Always `<checkout>/pi`. This is what keeps him out of your `~/.pi/agent`. |
 
 ## The runtime directory
@@ -76,7 +77,8 @@ slower next run.
 | `update.checked`, `update.log`, `update.notice` | Last-check stamp, log, and the pending "you were updated" line |
 | `map.json` | The cached survey, with the signature of every path it looked at |
 | `map.txt` | The map text sent with the latest question (`lil --map --raw`) |
-| `map.full.txt` | The full detail the model can pull with the `local_map` tool |
+| `map.full.txt` | The full detail from the latest survey (absent with `LIL_MAP=0`) |
+| `map.full.<pid>.txt` | The copy one run hands to its `local_map` tool; deleted when that `lil` exits |
 | `map.err` | Why the latest survey failed, if it did (the question still went) |
 
 To see exactly what he knows about your machine:

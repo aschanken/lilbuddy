@@ -51,6 +51,7 @@ export class App {
     // The shell function leaves its aliases and functions in the handoff
     // file; read them before run() clears it for our orders.
     this.shellCtx = readShellContext(this.handoff, fs);
+    this.mapFile = path.join(runtime, `map.full.${process.pid}.txt`);
     this.timeoutMs = (Number(env.LIL_TIMEOUT_SECS) || 120) * 1000;
     this.heavyMs = (Number(env.LIL_HEAVY_SECS) || 25) * 1000;
     this.paraGap = env.LIL_PARA_GAP === "1";
@@ -226,9 +227,12 @@ export class App {
       handle = replay({ timeline: SCENARIOS[this.demo].build(), onEvent, speed: Number(this.env.LIL_DEMO_SPEED) || 1 });
     } else {
       const [, fp, map] = await Promise.all([snapshot(this.runtime), fingerprint(this.runtime, this.shell), this.#localMap()]);
+      // This run's own detail file: never another terminal's, never a stale one.
+      fs.rmSync(this.mapFile, { force: true });
+      if (map.full) fs.writeFileSync(this.mapFile, map.full);
       if (cachedNerd(this.runtime) !== null) this.nerd = cachedNerd(this.runtime);
       handle = runPi({
-        prompt, home: this.home, runtime: this.runtime, fingerprint: map ? `${fp}\n${map}` : fp,
+        prompt, home: this.home, runtime: this.runtime, fingerprint: map.prompt ? `${fp}\n${map.prompt}` : fp, mapFile: this.mapFile,
         timeoutMs: this.timeoutMs, onEvent, env: this.env, askDir: canAsk ? askDir : "",
       });
     }
@@ -295,11 +299,11 @@ export class App {
   async #localMap() {
     const failed = (err) => {
       try { fs.writeFileSync(path.join(this.runtime, "map.err"), String(err?.stack || err)); } catch { /* nowhere to say it */ }
-      return "";
+      return { prompt: "", full: "" };
     };
     const survey = localMap({
       runtime: this.runtime, env: this.env, shell: this.shell, term: terminalName(), shellCtx: this.shellCtx,
-    }).then((m) => m.prompt, failed);
+    }).then((m) => ({ prompt: m.prompt, full: m.full }), failed);
     let timer;
     const late = new Promise((resolve) => { timer = setTimeout(() => resolve(failed("survey took longer than 4s")), 4000); });
     try { return await Promise.race([survey, late]); } finally { clearTimeout(timer); }
@@ -507,6 +511,7 @@ export class App {
         return 0;
       }
     } finally {
+      fs.rmSync(this.mapFile, { force: true });
       this.setScratchpad(false);
       this.keys.stop();
       this.live.end();

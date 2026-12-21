@@ -96,7 +96,8 @@ test("zsh: aliases and functions ride to the engine; a context-only handoff runs
   assert.ok(r.ctx, r.raw);
   assert.deepEqual(r.ctx.aliases.find((a) => a.name === "ls"), { name: "ls", value: "eza --icons" });
   assert.deepEqual(r.ctx.aliases.find((a) => a.name === "q"), { name: "q", value: "echo it's" });
-  assert.ok(r.ctx.functions.includes("mkcd") && r.ctx.functions.includes("lil"));
+  assert.ok(r.ctx.functions.includes("mkcd"));
+  assert.ok(!r.ctx.functions.includes("lil") && !r.ctx.aliases.some((a) => a.name === "lil"), "lil itself is not the boss's setup");
   assert.deepEqual(r.left, []);
 });
 

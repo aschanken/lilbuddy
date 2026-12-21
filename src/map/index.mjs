@@ -49,21 +49,26 @@ export function notesFile(env = process.env) {
 }
 
 function context(env, shell, term) {
-  const home = env.HOME || os.homedir();
+  const home = path.resolve(env.HOME || os.homedir());   // no trailing slash, ever
   const xdg = env.XDG_CONFIG_HOME || j(home, ".config");
   const ed = (env.VISUAL || env.EDITOR || "").trim().split(/\s+/)[0];
   return { home, xdg, env, mac: osKind() === "mac", shell, term, editor: ed ? path.basename(ed) : "" };
 }
 
 // The environment the static survey depends on. A change re-surveys.
-const ENV_KEYS = ["HOME", "XDG_CONFIG_HOME", "ZDOTDIR", "SHELL", "VISUAL", "EDITOR", "KITTY_CONFIG_DIRECTORY",
+const ENV_KEYS = ["HOME", "PATH", "XDG_CONFIG_HOME", "SCREENRC", "BAT_CONFIG_PATH", "ATUIN_CONFIG_DIR",
+  "MICRO_CONFIG_HOME", "GH_CONFIG_DIR", "K9S_CONFIG_DIR", "YAZI_CONFIG_HOME", "NPM_CONFIG_USERCONFIG", "PIP_CONFIG_FILE",
+  "CONFIG_DIR", "ZDOTDIR", "SHELL", "VISUAL", "EDITOR", "KITTY_CONFIG_DIRECTORY",
   "WEZTERM_CONFIG_FILE", "STARSHIP_CONFIG", "GIT_CONFIG_GLOBAL", "KUBECONFIG", "NVIM_APPNAME", "ZSH", "ZSH_CUSTOM",
   "TMUX_PLUGIN_MANAGER_PATH", "ZELLIJ_CONFIG_FILE", "ZELLIJ_CONFIG_DIR", "POSH_THEME", "DOOMDIR", "HOMEBREW_BUNDLE_FILE",
   "MISE_GLOBAL_CONFIG_FILE", "NVM_DIR", "PYENV_ROOT", "VOLTA_HOME", "CARGO_HOME", "DOCKER_CONFIG", "INPUTRC"];
-const envKey = (c) => JSON.stringify([MAP_VERSION, c.shell, c.term, process.platform, ...ENV_KEYS.map((k) => c.env[k] || "")]);
+// Inside tmux / zellij or not (not which session: that would rebuild per pane).
+const envKey = (c) => JSON.stringify([MAP_VERSION, c.shell, c.term, process.platform, Boolean(c.env.TMUX), Boolean(c.env.ZELLIJ),
+  ...ENV_KEYS.map((k) => c.env[k] || "")]);
 
 async function lsFiles(gitDir, home) {
-  const out = await run("git", ["--git-dir", gitDir, "--work-tree", home, "ls-files"], { timeout: 2500 });
+  // -C home: ls-files is relative to (and limited to) the current directory.
+  const out = await run("git", ["-C", home, "--git-dir", gitDir, "--work-tree", home, "ls-files"], { timeout: 2500 });
   return new Set(out.split("\n").filter(Boolean));
 }
 
@@ -179,7 +184,7 @@ function surveyShell(c, s, dot) {
         if (re.test(line)) { counts[k] ??= {}; counts[k][p] = (counts[k][p] || 0) + 1; }
       }
       const h = line.match(HOOK_RE);
-      if (h && !["command", "eval", "source", "exec"].includes(h[1])) hooks.add(h[1]);
+      if (h && !["command", "eval", "source", "exec", "git", "npm", "cargo", "go"].includes(h[1])) hooks.add(h[1]);
     }
   }
   const conventions = {};
@@ -471,7 +476,7 @@ async function loadStatic(c, runtime, { refresh = false } = {}) {
   }
   const data = await surveyStatic(c);
   const built = Date.now();
-  try { fs.mkdirSync(runtime, { recursive: true }); fs.writeFileSync(file, JSON.stringify({ key, built, data })); } catch { /* cache is optional */ }
+  try { fs.mkdirSync(runtime, { recursive: true }); writeAtomic(file, JSON.stringify({ key, built, data })); } catch { /* cache is optional */ }
   return { data, built, fresh: true };
 }
 
@@ -501,13 +506,18 @@ export async function localMap({ runtime, env = process.env, shell = "", term = 
   const notes = readNotes(env);
   const skip = new Set((env.LIL_MAP_SKIP || "").split(",").map((x) => x.trim()).filter(Boolean));
   const view = { c, data, live, notes, skip, built, fresh };
-  const prompt = env.LIL_MAP === "0" ? homeless(notesBlock(view), c.home) : renderPrompt(view);
-  const full = renderFull(view);
-  try {
-    fs.writeFileSync(j(runtime, "map.txt"), prompt);
-    fs.writeFileSync(j(runtime, "map.full.txt"), full);
-  } catch { /* the prompt still goes out */ }
+  const off = env.LIL_MAP === "0";
+  const prompt = off ? homeless(notesBlock(view), c.home) : renderPrompt(view);
+  const full = off ? "" : renderFull(view);
+  writeAtomic(j(runtime, "map.txt"), prompt);
+  if (full) writeAtomic(j(runtime, "map.full.txt"), full);
+  else fs.rmSync(j(runtime, "map.full.txt"), { force: true });
   return { ...view, prompt, full };
+}
+
+export function writeAtomic(file, text) {
+  const tmp = `${file}.${process.pid}.tmp`;
+  try { fs.writeFileSync(tmp, text); fs.renameSync(tmp, file); } catch { fs.rmSync(tmp, { force: true }); }
 }
 
 export function readNotes(env = process.env) {
@@ -536,9 +546,9 @@ function shellLines(v) {
   const { data, c } = v;
   const sh = data.shell;
   const home = c.home;
-  if (!sh || !sh.files) return sh?.name ? [`shell ${sh.name} — no startup files surveyed`] : [];
+  if (!sh || !sh.files) return sh?.name ? [`shell: ${sh.name} — no startup files surveyed`] : [];
   const out = [];
-  out.push(`shell ${sh.name}${sh.login && sh.login !== sh.name ? ` (login shell is ${sh.login})` : ""}${sh.zdot ? ` — ZDOTDIR ${short(sh.zdot, home)}` : ""}`);
+  out.push(`shell: ${sh.name}${sh.login && sh.login !== sh.name ? ` (login shell is ${sh.login})` : ""}${sh.zdot ? ` — ZDOTDIR ${short(sh.zdot, home)}` : ""}`);
   if (sh.files.length) out.push(`  startup: ${sh.files.map((f) => `${short(f.p, home)} (${f.role})`).join(" → ")}`);
   if (sh.missing) out.push(`  no ${short(sh.missing, home)} yet — create it for interactive settings`);
   for (const f of [...sh.files, ...sh.included]) if (f.prov?.via) out.push(`  ${provText(f.p, f.prov, home)}`);
@@ -647,7 +657,7 @@ function shellStateLines(v) {
   const out = [];
   const shadows = live.shadows.filter((s) => !s.flagsOnly || /\s-[a-zA-Z]*[iIf]\b|--interactive/.test(s.value));
   if (shadows.length) {
-    out.push(`commands that are NOT the real program here: ${shadows.map((s) => (s.kind === "alias" ? `${s.name} → ${redact(s.value)}` : `${s.name} (function)`)).join(" · ")}`);
+    out.push(`commands that are NOT the real program here: ${shadows.slice(0, 25).map((s) => (s.kind === "alias" ? `${s.name} → ${redact(s.value).slice(0, 120)}` : `${s.name} (function)`)).join(" · ")}`);
     out.push("  in a lilcmd that depends on the real tool's flags or output, write `command <name>`");
   }
   const shown = new Set(shadows.map((s) => s.name));
@@ -667,9 +677,18 @@ function notesBlock(v) {
 
 // Belt and braces: no absolute home path (it carries the username) leaves
 // the machine, whichever line produced it.
+// The home path counts only on a boundary (/home/al must not eat /home/alice);
+// a symlinked home's real path is scrubbed too, since cwd arrives physical.
 function homeless(text, home) {
-  return home && home.length > 1 ? text.split(home + "/").join("~/") : text;
+  if (!home || home === "/") return text;
+  const homes = [home];
+  try { const real = fs.realpathSync(home); if (real !== home) homes.push(real); } catch { /* keep one */ }
+  for (const h of homes) text = text.replace(new RegExp(`${h.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?=$|[^\\w.-])`, "gm"), "~");
+  return text;
 }
+
+// One argv string may not exceed 128 KiB on Linux; the map stays far below.
+const PROMPT_CAP = 24 * 1024;
 
 export function renderPrompt(v) {
   const out = [
@@ -685,7 +704,8 @@ export function renderPrompt(v) {
     if (st.length) out.push(`## SHELL STATE (live from the boss's ${v.data.shell?.name || "shell"}; RUN executes through these)`, ...st, "");
   }
   if (!v.skip.has("here")) out.push("## HERE (where lil was invoked)", ...v.live.here, "");
-  return homeless(out.join("\n"), v.c.home);
+  const text = homeless(out.join("\n"), v.c.home);
+  return text.length > PROMPT_CAP ? `${text.slice(0, PROMPT_CAP)}\n… (map truncated; local_map has the rest)\n` : text;
 }
 
 // Everything, for the local_map tool. Sections start with "### ".
@@ -694,14 +714,15 @@ export function renderFull(v) {
   const home = c.home;
   const out = ["# LOCAL MAP — full detail", ""];
   const sec = (title, lines) => { if (lines.length) out.push(`### ${title}`, ...lines, ""); };
-  sec("overview", staticLines({ ...v, skip: new Set() }));
+  const on = (id) => !v.skip.has(id);
+  sec("overview", staticLines(v));
   const ctx = live.shellCtx;
-  if (ctx) {
+  if (ctx && on("aliases")) {
     sec("aliases", ctx.aliases.map((a) => `${a.name} = ${redact(a.value)}`));
     sec("abbreviations", ctx.abbrs.map((a) => `${a.name} = ${redact(a.value)}`));
     sec("functions", [capList(ctx.functions, 400)]);
   }
-  if (data.shell?.files) {
+  if (data.shell?.files && on("shell")) {
     const all = [...data.shell.files.map((f) => f.p), ...data.shell.included.map((i) => i.p)];
     sec(`shell files (${data.shell.name})`, all.map((p) => {
       const counts = Object.entries(data.shell.conventions).map(([k, arr]) => [k, arr.find((x) => x.p === p)?.n]).filter(([, n]) => n);
@@ -710,13 +731,13 @@ export function renderFull(v) {
     }));
   }
   const ssh = data.targets.find((t) => t.id === "ssh");
-  if (ssh?.hosts?.length) sec("ssh hosts", [ssh.hosts.join(" ")]);
-  if (data.git?.aliases.length) sec("git aliases", data.git.aliases.map((a) => `${a.name} = ${redact(a.value)}`));
-  sec("config lookup (every candidate checked, in the tool's own order)", data.targets.map((t) =>
+  if (ssh?.hosts?.length && on("ssh")) sec("ssh hosts", [ssh.hosts.join(" ")]);
+  if (data.git?.aliases.length && on("git")) sec("git aliases", data.git.aliases.map((a) => `${a.name} = ${redact(a.value)}`));
+  sec("config lookup (every candidate checked, in the tool's own order)", data.targets.filter((t) => on(t.id)).map((t) =>
     `${t.label}: ${t.checked.map((p) => `${short(p, home)}${t.files.some((f) => f.p === p) ? " [LOADED]" : " [absent]"}`).join(" · ")}`));
-  if (data.services) sec("user services", [`${data.services.kind}: ${data.services.names.join(" ")}`]);
-  sec("here", live.here);
-  if (v.notes) sec("notes", [v.notes]);
+  if (data.services && on("services")) sec("user services", [`${data.services.kind}: ${data.services.names.join(" ")}`]);
+  if (on("here")) sec("here", live.here);
+  if (v.notes && on("notes")) sec("notes", [v.notes]);
   return homeless(out.join("\n"), home);
 }
 

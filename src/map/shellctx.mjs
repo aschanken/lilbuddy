@@ -26,6 +26,7 @@ export function unquote(s) {
   let i = 0;
   while (i < s.length) {
     const ch = s[i];
+    if (ch === "$" && s[i + 1] === "'") { i++; continue; }   // zsh $'…'
     if (ch === "'") {
       const end = s.indexOf("'", i + 1);
       if (end < 0) { out += s.slice(i + 1); break; }
@@ -42,22 +43,32 @@ export function unquote(s) {
 }
 
 // Secrets have no business leaving the machine inside an alias definition.
-const SECRET_KV = /\b([A-Za-z_]*(?:TOKEN|SECRET|PASSW(?:OR)?D|API_?KEY|AUTH|BEARER|PRIVATE_?KEY|CREDENTIALS?)[A-Za-z_]*)(\s*[=:]\s*|\s+)(["']?)(?:(?:Bearer|Basic|Token|token)\s+)?[^\s"']+\3/gi;
+// Every pattern here is linear: no lookahead rescans, values capped first.
+const R = "‹redacted›";
+const VALUE = String.raw`(?:"[^"]*"|'[^']*'|(?:(?:Bearer|Basic|Token)\s+)?[^\s"']+)`;
+const SECRET_KV = new RegExp(String.raw`\b(?!sshpass\b)([A-Za-z_]*(?:TOKEN|SECRET|PASS(?:WORD|WD)?|API_?KEY|AUTH|BEARER|PRIVATE_?KEY|CREDENTIALS?)[A-Za-z_]*)(\s*[=:]\s*|\s+)${VALUE}`, "gi");
 const URL_CREDS = /(\b[a-z][\w+.-]*:\/\/[^/\s:@]+:)[^@\s]+@/gi;
-const LONG_OPAQUE = /\b(?=[A-Za-z0-9+/_=-]*\d)(?=[A-Za-z0-9+/_=-]*[A-Za-z])[A-Za-z0-9+/_=-]{32,}\b/g;
+const KNOWN_TOKENS = /\b(?:xox[abprs]-[\w-]+|gh[pousr]_\w+|github_pat_\w+|glpat-[\w-]+|sk-[\w-]{8,}|AKIA[0-9A-Z]{12,}|AIza[\w-]{20,})/g;
+// Long runs of mixed-case letters and digits look like keys; paths (with /)
+// and ordinary words don't qualify.
+const OPAQUE = /[A-Za-z0-9+_=-]{32,}/g;
 export function redact(text) {
-  return String(text)
-    .replace(URL_CREDS, "$1‹redacted›@")
-    .replace(SECRET_KV, (_, k, sep) => `${k}${sep.trim() ? sep : " "}‹redacted›`)
-    .replace(LONG_OPAQUE, "‹redacted›");
+  return String(text).slice(0, 2000)
+    .replace(URL_CREDS, `$1${R}@`)
+    .replace(/(\s(?:-u|--user)\s+[^\s:'"]+:)\S+/g, `$1${R}`)                  // curl -u bob:pw
+    .replace(/(\bsshpass\s+(?:-\w+\s+)*-p\s*)\S+/g, `$1${R}`)                 // sshpass -p pw
+    .replace(/(\b(?:mysql\w*|mariadb\w*)\b[^|;&]*?\s-p)(?!\s)\S+/g, `$1${R}`)   // mysql -ppw
+    .replace(SECRET_KV, (_, k, sep) => `${k}${sep.trim() ? sep : " "}${R}`)
+    .replace(KNOWN_TOKENS, R)
+    .replace(OPAQUE, (m) => ((/\d/.test(m) && /[a-z]/.test(m) && /[A-Z]/.test(m)) || /^[0-9a-f]{32,}$/i.test(m) ? R : m));
 }
 
 function parseAlias(line) {
-  let m = line.match(/^alias\s+(?:--\s+)?([^=\s]+)=(.*)$/);           // bash
+  let m = line.match(/^alias\s+(?:--\s+)?([^=\s]+)=([\s\S]*)$/);           // bash
   if (m) return { name: m[1], value: unquote(m[2]) };
-  m = line.match(/^alias\s+(\S+)\s+(.*)$/);                          // fish
+  m = line.match(/^alias\s+(\S+)\s+([\s\S]*)$/);                          // fish
   if (m) return { name: unquote(m[1]), value: unquote(m[2]) };
-  m = line.match(/^([^=\s'"]+|'[^']+')=(.*)$/);                      // zsh
+  m = line.match(/^([^=\s'"]+|'[^']+')=([\s\S]*)$/);                      // zsh
   if (m) return { name: unquote(m[1]), value: unquote(m[2]) };
   return null;
 }
@@ -78,21 +89,31 @@ function parseAbbr(line) {
   return { name: unquote(rest[0]), value: rest.slice(1).map((t) => t.replace(/^'(.*)'$/s, "$1").replace(/\\'/g, "'")).join(" ") };
 }
 
+// Lil Buddy's own, and the ones zsh ships with: not the boss's setup.
+const NOT_THEIRS = new Set(["lil", "run-help", "which-command"]);
+
 export function parseShellContext(text) {
   const ctx = { aliases: [], abbrs: [], functions: [] };
   if (!text || !text.startsWith("#lil-context")) return null;
   let section = "aliases";
+  // An alias value can span lines; its quotes tell us where it ends.
+  const lines = [];
   for (const raw of text.split("\n").slice(1)) {
+    const prev = lines.length - 1;
+    if (prev >= 0 && !lines[prev].startsWith("#") && (lines[prev].replace(/\\'/g, "").split("'").length - 1) % 2) lines[prev] += `\n${raw}`;
+    else lines.push(raw);
+  }
+  for (const raw of lines) {
     const line = raw.replace(/\r$/, "");
     if (!line.trim()) continue;
     if (line === "#abbr") { section = "abbrs"; continue; }
     if (line === "#functions") { section = "functions"; continue; }
-    if (section === "aliases") { const a = parseAlias(line); if (a) ctx.aliases.push(a); }
+    if (section === "aliases") { const a = parseAlias(line); if (a && !NOT_THEIRS.has(a.name)) ctx.aliases.push(a); }
     else if (section === "abbrs") { const a = parseAbbr(line); if (a) ctx.abbrs.push(a); }
     else {
       const name = line.replace(/^declare -f[x]?\s+/, "").trim();
       // Framework internals (_foo, +vi-bar, .helper) are not the boss's.
-      if (name && /^[A-Za-z][\w.:-]*$/.test(name)) ctx.functions.push(name);
+      if (name && /^[A-Za-z][\w.:-]*$/.test(name) && !NOT_THEIRS.has(name)) ctx.functions.push(name);
     }
   }
   return ctx;

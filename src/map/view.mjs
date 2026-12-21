@@ -19,8 +19,9 @@ function ago(ms) {
 }
 
 // Paths in green, "→ edit X" in amber, warnings amber, "apply:" quieter.
-function paint(text) {
-  return text
+// `base` is the line's own colour, restored after every highlight.
+function paint(text, base = "") {
+  const painted = text
     .replace(/(→ edit )(\S+)/g, `${PAL.AMBER}$1${PAL.BOLD}$2${PAL.RESET}`)
     .replace(/(^|[\s(,])((?:~|\/)[^\s,()·]*)/g, (m, pre, p) => (p.length > 1 ? `${pre}${PAL.GREEN}${p}${PAL.RESET}` : m))
     .replace(/(apply:|includes:|sources:|startup:|live:|hosts:)/g, `${PAL.GRAY}$1${PAL.RESET}`)
@@ -28,6 +29,7 @@ function paint(text) {
     .replace(/(ALL of these load[^)]*)/g, `${PAL.AMBER}$1${PAL.RESET}`)
     .replace(/(⚠[^·]*)/g, `${PAL.AMBER}$1${PAL.RESET}`)
     .replace(/(NOT the real program here)/g, `${PAL.AMBER}$1${PAL.RESET}`);
+  return base ? base + painted.split(PAL.RESET).join(PAL.RESET + base) + PAL.RESET : painted;
 }
 
 // Word-wrap plain text to `cols`, continuation lines indented under the text.
@@ -62,15 +64,22 @@ export function mapScreen(map, { cols = 100, nerd = true, now = Date.now(), runt
     for (const [i, l] of wrap(` ${raw}`, w, indent + 3).entries()) {
       if (i === 0 && label) {
         out.push(` ${PAL.GREEN}${PAL.BOLD}${label[1]}${PAL.RESET}:${paint(l.slice(label[1].length + 2))}`);
-      } else if (indent) out.push(`${PAL.DIM}${paint(l)}${PAL.RESET}`);
+      } else if (indent) out.push(paint(l, PAL.DIM));
       else out.push(paint(l));
     }
   }
   out.push("");
-  out.push(`${PAL.GRAY} ≈${tokens} tokens ride along with every question (kept stable, so the provider's prompt cache absorbs them).${PAL.RESET}`);
-  out.push(`${PAL.GRAY} Exact text: ${PAL.AMBER}lil --map --raw${PAL.GRAY} · full detail he can pull on demand: ${PAL.GREEN}${tilde(runtime, map.c.home)}/map.full.txt${PAL.RESET}`);
   const nf = tilde(notesFile(map.c.env), map.c.home);
-  out.push(`${PAL.GRAY} Teach him what the disk can't: ${PAL.AMBER}lil --note "the NAS is nas.lan, backups at 3am"${PAL.GRAY} (${nf})${PAL.RESET}`);
+  const foot = [
+    `≈${tokens} tokens ride along with every question, worded the same each time so the provider's prompt cache absorbs them.`,
+    `Exact text: lil --map --raw · full detail he pulls on demand: ${tilde(runtime, map.c.home)}/map.full.txt`,
+    `Teach him what the disk can't: lil --note "the NAS is nas.lan" (${nf})`,
+  ];
+  for (const f of foot) {
+    for (const l of wrap(` ${f}`, w, 1)) {
+      out.push(`${PAL.GRAY}${l.replace(/(lil --[a-z]+(?: --raw| "[^"]*")?)/g, `${PAL.AMBER}$1${PAL.GRAY}`)}${PAL.RESET}`);
+    }
+  }
   if (map.c.env.LIL_MAP === "0") out.push(`${PAL.AMBER} ⚠ LIL_MAP=0 — only your notes are being sent.${PAL.RESET}`);
   return out.join("\n");
 }

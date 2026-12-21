@@ -21,7 +21,7 @@ function lil {
   _lil_handoff="$(command mktemp "${TMPDIR:-/tmp}/lil-handoff.XXXXXX")" || return 1
   # What only this shell knows (aliases, functions) rides to the engine in the
   # handoff file; the engine reads it, then clears the file for its orders.
-  { print -r -- '#lil-context'; builtin alias; print -r -- '#functions'; print -rl -- ${(k)functions} } >| "$_lil_handoff" 2>/dev/null
+  { print -r -- '#lil-context'; builtin alias; print -r -- '#functions'; print -rl -- ${(ko)functions} } >| "$_lil_handoff" 2>/dev/null
   LIL_HOME="$LIL_HOME" LIL_SHELL=zsh LIL_EDIT=1 LIL_HANDOFF="$_lil_handoff" \
     command node "$LIL_HOME/src/cli.mjs" "$@"
   _lil_rc=$?

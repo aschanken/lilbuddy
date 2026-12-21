@@ -65,7 +65,9 @@ Key design facts:
   HERE) so the provider prefix cache hits; keep renders deterministic (no
   timestamps). Paths leave the machine only as `~/…` (`homeless()`), never
   file contents, git identity or unredacted alias values. The survey is
-  never fatal: `App` races it against 4s and logs to `map.err`.
+  never fatal: `App` races it against 4s and logs to `map.err` — so it must
+  never block synchronously (only regular files are opened; a FIFO would
+  hang). Each run hands pi its own detail file via `LIL_MAP_FILE`.
 - **Shell context rides in the handoff file**: the shell functions write
   `#lil-context` + `alias`/functions/abbrs into `LIL_HANDOFF` before starting
   the engine; `App` reads it in its constructor, then `run()` clears the
@@ -87,7 +89,7 @@ Key design facts:
 - **He looks, the human decides — enforced at the tool layer, twice**:
   `--exclude-tools bash,edit,write` on the CLI AND `pi.setActiveTools([read,
   probe, read_clipboard, read_terminal, local_map])` on session_start in the
-  extension. `local_map` only reads `$LIL_RUNTIME/map.full.txt`.
+  extension. `local_map` only reads this run's `$LIL_MAP_FILE`.
   The `probe` tool (pi/probe-guard.ts) has three tiers: **allow** (a read-only
   allowlist, each command narrowed to read-only flags/subcommands, plus
   `<tool> --version|--help|-V`), **ask** (everything else: runs only after the

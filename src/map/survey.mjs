@@ -11,12 +11,17 @@ import path from "node:path";
 
 const MAX_READ = 256 * 1024;
 
+// "-" absent · "<mtime>:x" dangling link · "<mtime>:<mtime>:<f|d|o>:<size>".
+// The kind matters: a FIFO or device at a config path must never be opened —
+// a synchronous open on a FIFO blocks forever, and no timer can rescue it.
 function signature(p) {
   let l;
   try { l = fs.lstatSync(p); } catch { return "-"; }
   let s = null;
   if (l.isSymbolicLink()) { try { s = fs.statSync(p); } catch { /* dangling */ } } else s = l;
-  return `${Math.trunc(l.mtimeMs)}:${s ? `${Math.trunc(s.mtimeMs)}:${s.isDirectory() ? "d" : s.size}` : "x"}`;
+  if (!s) return `${Math.trunc(l.mtimeMs)}:x`;
+  const kind = s.isFile() ? "f" : s.isDirectory() ? "d" : "o";
+  return `${Math.trunc(l.mtimeMs)}:${Math.trunc(s.mtimeMs)}:${kind}:${kind === "d" ? 0 : s.size}`;
 }
 
 // True when any witnessed path changed since it was recorded.
@@ -28,6 +33,7 @@ export function stale(witness) {
 export class Survey {
   constructor({ home, env = {} }) {
     this.home = home;
+    try { this.realHome = fs.realpathSync(home); } catch { this.realHome = home; }
     this.env = env;
     this.witness = new Map();
   }
@@ -38,8 +44,8 @@ export class Survey {
   }
 
   exists(p) { const s = this.watch(p); return s !== "-" && !s.endsWith(":x"); }
-  isDir(p) { return this.watch(p).endsWith(":d"); }
-  isFile(p) { const s = this.watch(p); return s !== "-" && !s.endsWith(":x") && !s.endsWith(":d"); }
+  isDir(p) { return this.watch(p).split(":")[2] === "d"; }
+  isFile(p) { return this.watch(p).split(":")[2] === "f"; }
 
   isLink(p) {
     this.watch(p);
@@ -72,7 +78,7 @@ export class Survey {
 // --- paths ------------------------------------------------------------------
 
 export function tilde(p, home) {
-  if (!p || !home) return p;
+  if (!p || !home || home === "/") return p;
   if (p === home) return "~";
   return p.startsWith(home + "/") ? `~${p.slice(home.length)}` : p;
 }
@@ -226,10 +232,16 @@ export function chezmoiSource(target, sourceDir, home, survey) {
 //   { real, via, edit, note }
 //   via: "stow:<pkg>" | "symlink" | "chezmoi" | "yadm" | "bare-git" | "git" | "nix" | ""
 export function provenance(file, survey, dot) {
-  const { home } = survey;
-  if (survey.isLink(file)) {
-    let real = "";
-    try { real = fs.realpathSync(file); } catch { try { real = path.resolve(path.dirname(file), fs.readlinkSync(file)); } catch { /* unreadable */ } }
+  const { home, realHome } = survey;
+  // Linked if the file itself is a symlink, or a directory above it is (stow
+  // "tree folding" links ~/.config/nvim itself, not the files inside it).
+  let real = "";
+  try { real = fs.realpathSync(file); } catch { /* dangling or unreadable */ }
+  const rel = path.relative(home, file);
+  const expected = rel && !rel.startsWith("..") ? path.join(realHome, rel) : file;
+  const linked = survey.isLink(file) || (real && real !== expected);
+  if (linked) {
+    if (!real) { try { real = path.resolve(path.dirname(file), fs.readlinkSync(file)); } catch { /* unreadable */ } }
     if (!real) return { real: "", via: "", edit: file, note: "" };
     if (real.startsWith("/nix/store/")) {
       return { real, via: "nix", edit: dot.nix?.edit || "", note: "read-only nix store — change it through nix, then switch" };
@@ -239,8 +251,10 @@ export function provenance(file, survey, dot) {
       const relHome = path.relative(home, file);
       const relRepo = path.relative(root, real);
       let via = "symlink";
-      if (relRepo.endsWith(relHome) && relRepo !== relHome) {
-        const pkg = relRepo.slice(0, relRepo.length - relHome.length).replace(/\/$/, "");
+      // ~/dotfiles/<pkg>/<path under ~> — on a path boundary, so that
+      // ~/.zshrc → dotfiles/macos.zshrc is not "package macos".
+      if (relRepo.endsWith(`/${relHome}`)) {
+        const pkg = relRepo.slice(0, relRepo.length - relHome.length - 1);
         if (pkg && !pkg.includes("/")) via = `stow:${pkg}`;
       }
       return { real, via, edit: real, note: "", repo: root };
@@ -254,7 +268,6 @@ export function provenance(file, survey, dot) {
       return { real: "", via: "chezmoi", edit: src, note: `${tmpl ? "template — " : ""}then: chezmoi apply` };
     }
   }
-  const rel = path.relative(home, file);
   if (dot.yadm?.files?.has(rel)) return { real: "", via: "yadm", edit: file, note: "tracked in place by yadm" };
   if (dot.bare?.files?.has(rel)) return { real: "", via: "bare-git", edit: file, note: `tracked in place by ${dot.bare.alias || "a bare repo"}` };
   const root = gitRoot(file, survey, home);

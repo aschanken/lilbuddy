@@ -8,8 +8,10 @@ import path from "node:path";
 
 import { tilde } from "./survey.mjs";
 
+// Regular files only: opening a FIFO would block this process for good.
 const read = (p, max = 64 * 1024) => {
   try {
+    if (!fs.statSync(p).isFile()) return "";
     const fd = fs.openSync(p, "r");
     try { const b = Buffer.alloc(max); return b.subarray(0, fs.readSync(fd, b, 0, max, 0)).toString("utf8"); } finally { fs.closeSync(fd); }
   } catch { return ""; }
@@ -42,6 +44,9 @@ function gitInfo(cwd, home) {
     dir = path.dirname(dir);
   }
 }
+
+// A top-level YAML key's block: from `key:` up to the next top-level key.
+const section = (yaml, key) => (yaml.split(new RegExp(`^${key}:\\s*$`, "m"))[1] || "").split(/^\S/m)[0];
 
 // One project directory → its build/run facts.
 export function project(dir) {
@@ -78,7 +83,7 @@ export function project(dir) {
   }
   for (const tf of ["Taskfile.yml", "Taskfile.yaml", "taskfile.yml"]) {
     if (!has(tf)) continue;
-    const body = read(path.join(dir, tf)).split(/^tasks:\s*$/m)[1] || "";
+    const body = section(read(path.join(dir, tf)), "tasks");
     const tasks = [...body.matchAll(/^ {2}([\w:.-]+):/gm)].map((m) => m[1]);
     facts.push(`task (go-task)${tasks.length ? ` — tasks: ${cap(tasks, 14).join(" ")}` : ""}`);
     break;
@@ -106,7 +111,7 @@ export function project(dir) {
   else if (has("shell.nix") || has("default.nix")) facts.push("nix");
   const compose = ["compose.yaml", "compose.yml", "docker-compose.yml", "docker-compose.yaml"].find(has);
   if (compose) {
-    const body = read(path.join(dir, compose)).split(/^services:\s*$/m)[1] || "";
+    const body = section(read(path.join(dir, compose)), "services");
     const services = [...body.matchAll(/^ {2}([\w.-]+):/gm)].map((m) => m[1]);
     facts.push(`docker compose (${compose})${services.length ? ` — services: ${cap(services, 10).join(" ")}` : ""}`);
   } else if (has("Dockerfile")) facts.push("Dockerfile");

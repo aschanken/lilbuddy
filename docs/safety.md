@@ -32,7 +32,8 @@ pi ships with `bash`, `edit` and `write` tools. Lil Buddy removes them twice:
   ```
 
   `read_clipboard`, `read_terminal` and `local_map` only read files the
-  engine wrote into `~/.cache/lil` before pi started.
+  engine wrote into `~/.cache/lil` before pi started (`local_map` reads only
+  the copy made for this run).
 
 Either would do. Both are there so that one mistake can't undo the other —
 including someone running pi by hand against this config directory.

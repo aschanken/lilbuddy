@@ -63,7 +63,7 @@ test("stow + ZDOTDIR: the real files, who manages them, and where the boss keeps
   const m = await map(h);
   const p = m.prompt;
   assert.match(p, /dotfiles: ~\/dotfiles \(git\) — GNU stow \(packages: tmux zsh\)/);
-  assert.match(p, /shell zsh — ZDOTDIR ~\/.config\/zsh/);
+  assert.match(p, /shell: zsh — ZDOTDIR ~\/.config\/zsh/);
   assert.match(p, /~\/.config\/zsh\/.zshrc → edit ~\/dotfiles\/zsh\/.config\/zsh\/.zshrc \(stow pkg zsh\)/);
   assert.match(p, /sources: ~\/.config\/zsh\/aliases.zsh, ~\/.config\/zsh\/conf.d\/path.zsh/);   // the for-loop was followed
   assert.match(p, /aliases → ~\/.config\/zsh\/aliases.zsh \(2\)/);
@@ -182,7 +182,7 @@ test("LIL_MAP=0 sends only the boss's notes; LIL_MAP_SKIP drops sections", async
   assert.match(off.prompt, /THE BOSS'S NOTES[^\n]*\n- the NAS is nas.lan/);
   const skip = await map(h, { env: { LIL_MAP_SKIP: "tmux,here" } });
   assert.doesNotMatch(skip.prompt, /^tmux:|## HERE/m);
-  assert.match(skip.prompt, /shell zsh/);
+  assert.match(skip.prompt, /shell: zsh/);
 });
 
 // --- parsers -----------------------------------------------------------------
@@ -320,6 +320,23 @@ test("engine: the map rides in the system prompt; shell context is read, then th
   assert.ok(!fs.existsSync(handoff) || fs.readFileSync(handoff, "utf8") === "");
 });
 
+test("engine: this run's own detail file for local_map, gone when lil exits", () => {
+  const h = home(STOW);
+  const handoff = path.join(h, "handoff");
+  fs.writeFileSync(handoff, "#lil-context\nls='eza --icons'\n");
+  const argsOut = path.join(h, "args.json");
+  const r = lil(["hi"], h, { LIL_SHELL: "zsh", LIL_HANDOFF: handoff, FAKE_PI_ARGS_OUT: argsOut });
+  assert.equal(r.status, 0, r.stderr);
+  const seen = JSON.parse(fs.readFileSync(argsOut, "utf8"));
+  assert.match(seen.LIL_MAP_FILE, /map\.full\.\d+\.txt$/);
+  assert.match(seen.mapFileText, /### aliases\nls = eza --icons/);
+  assert.ok(!fs.existsSync(seen.LIL_MAP_FILE));
+  // Map off: pi is told there is no detail at all.
+  const off = lil(["hi"], h, { LIL_MAP: "0", FAKE_PI_ARGS_OUT: argsOut });
+  assert.equal(off.status, 0);
+  assert.equal(JSON.parse(fs.readFileSync(argsOut, "utf8")).mapFileText, null);
+});
+
 test("cli: --map --raw is the exact prompt text; --note appends a fact", () => {
   const h = home(STOW);
   let r = lil(["--note", "backups", "run", "at", "3am"], h);
@@ -338,4 +355,103 @@ test("a broken survey never costs the answer", () => {
   // HOME that cannot be read as a directory tree: the engine must still answer.
   const r = lil(["hello"], h, { XDG_CONFIG_HOME: path.join(h, ".zshenv") });
   assert.equal(r.status, 0, r.stderr + r.stdout);
+});
+
+// --- regressions from review ----------------------------------------------------
+
+test("a FIFO at a config path is never opened (it would block forever)", () => {
+  const h = home({});
+  if (spawnSync("mkfifo", [path.join(h, ".tmux.conf")]).status !== 0) return;
+  fs.mkdirSync(path.join(h, "app"));
+  if (spawnSync("mkfifo", [path.join(h, "app", "package.json")]).status !== 0) return;
+  const code = `import("${path.join(path.dirname(here_), "src/map/index.mjs")}").then(async ({ localMap }) => {
+    const m = await localMap({ runtime: "${h}/.c", env: { PATH: process.env.PATH, HOME: "${h}", TMUX: "x" }, shell: "zsh", cwd: "${h}/app" });
+    console.log(m.prompt.includes("tmux [in use]: no config yet") ? "ok" : m.prompt);
+  })`;
+  const r = spawnSync(process.execPath, ["-e", code], { encoding: "utf8", timeout: 10000, env: { PATH: process.env.PATH } });
+  assert.equal(r.signal, null, "survey hung on a FIFO");
+  assert.equal(r.stdout.trim(), "ok", r.stderr);
+});
+
+test("stow: a package needs a path boundary; a folded directory link still counts", async () => {
+  const h = home({
+    "dotfiles/.git": { dir: true },
+    "dotfiles/macos.zshrc": "alias x=y\n",
+    ".zshrc": { link: "dotfiles/macos.zshrc" },
+    "dotfiles/nvim/.config/nvim/init.lua": "",
+    ".config/nvim": { link: "../dotfiles/nvim/.config/nvim" },
+  });
+  const m = await map(h, { env: { EDITOR: "nvim" } });
+  assert.match(m.prompt, /~\/.zshrc → edit ~\/dotfiles\/macos.zshrc \(symlink\)/);
+  assert.doesNotMatch(m.prompt, /stow pkg macos/);
+  const nvim = m.data.targets.find((t) => t.id === "nvim");
+  assert.equal(nvim.files[0].prov.via, "stow:nvim");
+});
+
+test("HOME with a trailing slash, or a bare home path, never leaks", async () => {
+  const h = home(STOW);
+  const runtime = path.join(h, ".cache", "lil");
+  fs.mkdirSync(runtime, { recursive: true });
+  const m = await localMap({
+    runtime, env: { PATH: process.env.PATH, HOME: `${h}/` }, shell: "zsh", cwd: h,
+    shellCtx: { aliases: [{ name: "proj", value: `cd ${h}` }, { name: "ls", value: "eza" }], abbrs: [], functions: [] },
+  });
+  assert.ok(!m.prompt.includes(h) && !m.full.includes(h));
+  assert.match(m.full, /^proj = cd ~$/m);
+});
+
+test("LIL_MAP_SKIP and LIL_MAP=0 govern the detail file too", async () => {
+  const h = home({ ".ssh/config": "Host nas\n", ".zshrc": "alias a=b\n" });
+  const ctx = parseShellContext("#lil-context\na=b\n");
+  const skip = await map(h, { env: { LIL_MAP_SKIP: "ssh,aliases" }, shellCtx: ctx });
+  assert.doesNotMatch(skip.full, /### ssh hosts|### aliases|nas/);
+  const off = await map(h, { env: { LIL_MAP: "0" }, shellCtx: ctx });
+  assert.equal(off.full, "");
+  assert.ok(!fs.existsSync(path.join(h, ".cache/lil/map.full.txt")));
+});
+
+test("bare dotfiles repo: tracked files found whatever the current directory", { skip: !has("git") }, async () => {
+  const h = home({ ".zshrc": "alias config='git --git-dir=$HOME/.cfg --work-tree=$HOME'\n", "code/proj/f": "" });
+  const git = (...a) => spawnSync("git", a, { cwd: h, env: { ...process.env, HOME: h, GIT_CONFIG_NOSYSTEM: "1" } });
+  git("init", "-q", "--bare", path.join(h, ".cfg"));
+  git("--git-dir", path.join(h, ".cfg"), "--work-tree", h, "add", ".zshrc", "code/proj/f");
+  const was = process.cwd();
+  process.chdir(path.join(h, "code/proj"));
+  try {
+    const m = await map(h, { shell: "zsh" });
+    assert.match(m.prompt, /bare git repo ~\/.cfg — tracks 2 files in place \(use the boss's `config` alias/);
+    assert.match(m.prompt, /~\/.zshrc \(tracked in place by config\)/);
+  } finally { process.chdir(was); }
+});
+
+test("compose services and Taskfile tasks stop at the next top-level key", () => {
+  const h = home({
+    "compose.yaml": "services:\n  web:\n    image: x\nvolumes:\n  data:\nnetworks:\n  front:\n",
+    "Taskfile.yml": "version: '3'\ntasks:\n  build:\n    cmds: [x]\nvars:\n  FOO: bar\n",
+  });
+  const facts = project(h);
+  assert.ok(facts.includes("docker compose (compose.yaml) — services: web"), facts);
+  assert.ok(facts.includes("task (go-task) — tasks: build"), facts);
+});
+
+test("redaction: the formats people actually put in aliases", () => {
+  const cases = {
+    "mysql -u root -phunter2 db": "mysql -u root -p‹redacted› db",
+    "sshpass -p hunter2 ssh nas": "sshpass -p ‹redacted› ssh nas",
+    "curl -u bob:pass123 https://x": "curl -u bob:‹redacted› https://x",
+    "DB_PASS=foo psql": "DB_PASS=‹redacted› psql",
+    'API_TOKEN="my secret phrase" cmd': "API_TOKEN=‹redacted› cmd",
+    "slack xoxb-1234-5678-abcdef": "slack ‹redacted›",
+    "cd ~/code/project-2024/frontend-application-v2/src": "cd ~/code/project-2024/frontend-application-v2/src",
+    "mkdir -p build": "mkdir -p build",
+  };
+  for (const [input, want] of Object.entries(cases)) assert.equal(redact(input), want, input);
+  const t = Date.now();
+  redact("a/".repeat(60000));
+  assert.ok(Date.now() - t < 500, "redaction is linear");
+});
+
+test("a multi-line alias stays one alias", () => {
+  const ctx = parseShellContext("#lil-context\nx='one\nb=c'\ny=z\n");
+  assert.deepEqual(ctx.aliases.map((a) => a.name), ["x", "y"]);
 });

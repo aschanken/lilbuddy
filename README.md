@@ -124,6 +124,8 @@ lil --map                                  # what he knows (and sends)
 lil --note "the NAS is nas.lan"            # what the disk can't tell him
 ```
 
+<p align="center"><img src="assets/map.png" alt="lil --map: a stow-managed dotfiles repo, zsh with ZDOTDIR and where aliases and PATH edits live, tmux loading two files with the edit pointed at the stow source, live aliases that shadow real commands, and the pnpm project in the current directory" width="760"></p>
+
 It re-surveys the moment a file it looked at changes, and never sends your
 home path, file contents or anything that looks like a secret.
 [More](docs/usage.md#what-he-knows-about-your-setup).

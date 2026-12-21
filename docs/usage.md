@@ -266,6 +266,8 @@ Every question carries a **local map** of your machine — not where things
 lil --map
 ```
 
+<p align="center"><img src="../assets/map.png" alt="The local map" width="760"></p>
+
 | He knows | How he knows |
 |---|---|
 | Which config file each tool really loads, in its own lookup order | Each tool's resolution rules, run against your disk: `$ZDOTDIR`, `$XDG_CONFIG_HOME`, `WEZTERM_CONFIG_FILE`, `~/.tmux.conf` *and* `~/.config/tmux/tmux.conf` (tmux loads both) … |

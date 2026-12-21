@@ -312,12 +312,16 @@ cwd and its git root.
 
 **Two renderings.** `renderPrompt()` is a compact summary (`map.txt`);
 `renderFull()` is everything (`map.full.txt`), served section by section by
-the `local_map` tool. Both pass through `homeless()`, which turns the home
+the `local_map` tool from a per-run copy (`LIL_MAP_FILE`), so a failed survey
+or a `lil` in another terminal can never feed it stale detail. Both honour
+`LIL_MAP_SKIP`; with `LIL_MAP=0` there is no detail at all. Both pass through `homeless()`, which turns the home
 directory into `~` — pi's `read` expands `~`, so nothing absolute is needed.
 
 **Never fatal.** `App` races the survey against a 4-second timer and swallows
 any error into `map.err`: a broken survey costs the answer local knowledge,
-never the answer.
+never the answer. That timer can only interrupt asynchronous work, so the
+survey never opens anything but a regular file: a FIFO at a config path would
+block a synchronous read forever.
 
 ## Approvals
 
