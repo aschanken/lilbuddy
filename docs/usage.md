@@ -46,6 +46,9 @@ Only the *first* argument is ever treated as a flag, so
 | `lil --demo [name]` | Play a scripted run. No pi, no key, no network. |
 | `lil --doctor` | Check this machine ([details](getting-started.md#check-the-machine)) |
 | `lil --update` | Update the checkout now |
+| `lil --map` | Show what he knows about your setup ([details](#what-he-knows-about-your-setup)) |
+| `lil --map --raw` | Print exactly the map text that goes to the model |
+| `lil --note <fact>` | Teach him something about your setup; bare `--note` opens your notes in `$EDITOR` |
 | `lil --version`, `-V` | Print the version |
 | `lil --help`, `-h` | Print a summary |
 | `lil -- --weird question` | Treat everything after `--` as the question |
@@ -253,6 +256,60 @@ snapshot is taken first, he sees *your* terminal, not his own output.
 ```sh
 lil why did that fail
 ```
+
+## What he knows about your setup
+
+Every question carries a **local map** of your machine — not where things
+*usually* live, but where yours *actually* do:
+
+```sh
+lil --map
+```
+
+| He knows | How he knows |
+|---|---|
+| Which config file each tool really loads, in its own lookup order | Each tool's resolution rules, run against your disk: `$ZDOTDIR`, `$XDG_CONFIG_HOME`, `WEZTERM_CONFIG_FILE`, `~/.tmux.conf` *and* `~/.config/tmux/tmux.conf` (tmux loads both) … |
+| What those files pull in | `source`, `source-file`, ssh `Include`, kitty `include`, ghostty `config-file`, git `include`/`includeIf`, followed a few levels deep |
+| Where an edit belongs | A symlink into a dotfiles repo (and which GNU stow package), a chezmoi source file, a yadm or bare-repo checkout, a read-only `/nix/store` file and the nix config that owns it |
+| How you lay things out | Which file holds your aliases, your PATH edits, your exports; which shell hooks are live (starship, zoxide, mise, fzf…); oh-my-zsh, antidote, fisher… |
+| How a change takes effect | `exec zsh`, `tmux source-file …`, "reloads on save", `swaymsg reload`, `home-manager switch` |
+| Your live shell | Your aliases, functions and fish abbreviations — and which ones **shadow a real command** (`ls → eza`, `rm → rm -i`), because RUN executes through them |
+| Where you're standing | The project in the current directory: its runner (pnpm, just, make, cargo, gradle…), scripts and targets, pinned versions, an active venv, the git branch |
+| The rest of your setup | Dotfiles repos, code and download directories, your own PATH dirs, runtime managers, a Brewfile, user services, the tmux server's live prefix and plugins, installed tools |
+
+So "turn on mouse mode in tmux" gets a command that edits
+`~/dotfiles/tmux/.config/tmux/tmux.conf` — the file your symlink points at —
+only if the line isn't there already, then reloads every file tmux loads. And
+"run the tests" in a pnpm project is `pnpm test`, not a guess.
+
+The map is cheap. It is cached, and rebuilt the moment any file it looked at
+changes — including files that didn't exist yet. A summary (typically
+600–1,200 tokens) rides with each question, worded identically run to run so
+the provider's prompt cache absorbs it; the full detail (every alias
+definition, every ssh host, every path checked) is fetched by the model only
+when it needs it.
+
+### Teaching him
+
+Some things aren't on disk. Tell him once:
+
+```sh
+lil --note "the NAS is nas.lan; restic backs it up at 3am"
+lil --note     # edit the notes in $EDITOR
+```
+
+Notes live in `~/.config/lil/notes.md`, go with every question, and outrank
+the map. Tell *him* a lasting fact mid-conversation and he'll hand you the
+`lil --note …` command to keep it.
+
+### What it doesn't send
+
+Paths only ever leave as `~/…`, so your username and home path don't.
+Alias definitions are scrubbed of tokens, credentials in URLs and long
+opaque strings. Git identity (`user.*`), file contents and cloud-drive
+account names are never included. `LIL_MAP=0` turns the map off (notes still
+go); `LIL_MAP_SKIP=ssh,aliases,here` drops sections. See
+[configuration](configuration.md#the-local-map).
 
 ## Pipes and scripts
 

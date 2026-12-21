@@ -39,4 +39,6 @@ lil how do I find what is listening on port 8080
 | **Probe** | The one tool that lets the model run a command on your machine, behind a guard. |
 | **Handoff** | The temp file through which the engine asks your shell to run or edit a command. |
 | **Fingerprint** | A short description of this machine, appended to the system prompt. |
+| **Local map** | Where this person's config actually lives, who manages it, their live aliases, the project in cwd. Appended after the fingerprint; `lil --map` shows it. |
+| **Notes** | Facts you teach him with `lil --note`; sent with every question. |
 | **Runtime directory** | `~/.cache/lil` — snapshots, the session, logs, the sayings pool. |

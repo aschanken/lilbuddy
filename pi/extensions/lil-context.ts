@@ -4,8 +4,12 @@
 // LIL_RUNTIME, which the engine exports to pi; there is no live capture
 // inside pi.
 //
+// `local_map` serves the full detail of the local map ($LIL_RUNTIME/map.full.txt,
+// written by src/map/index.mjs); a compact summary is already in the system
+// prompt. Like the snapshots, it only reads lil's own cache.
+//
 // Read-only enforcement (v3): on session_start we pin the ACTIVE tool set to
-// the read-only surface {read, probe, read_clipboard, read_terminal}. This
+// the read-only surface {read, probe, read_clipboard, read_terminal, local_map}. This
 // removes pi's built-in bash/edit/write/grep/find/ls from what the model can
 // call, regardless of how pi is invoked with this config dir. Belt-and-
 // suspenders: src/pi.mjs also passes `--exclude-tools bash,edit,write`.
@@ -16,6 +20,24 @@ import { join } from "node:path";
 import { guardProbe, runProbe, requestApproval, BLOCKED_MESSAGE, DENIED_MESSAGE } from "../probe-guard.ts";
 
 const MAX_CHARS = 8000;
+
+// The map's detail file is split into "### <title>" sections; a topic keeps
+// the sections whose title mentions it.
+function mapDetail(topic: string | undefined): string {
+  const runtime = process.env.LIL_RUNTIME;
+  if (!runtime) return "no local map available";
+  let text: string;
+  try { text = readFileSync(join(runtime, "map.full.txt"), "utf8"); } catch { return "no local map available"; }
+  const want = (topic || "").trim().toLowerCase();
+  if (want) {
+    const sections = text.split(/\n(?=### )/).filter((s) => s.startsWith("### "));
+    const title = (s: string) => s.slice(4, s.indexOf("\n")).toLowerCase();
+    let hits = sections.filter((s) => title(s).includes(want));
+    if (!hits.length && want.length > 2) hits = sections.filter((s) => s.toLowerCase().includes(want));
+    text = hits.length ? hits.join("\n") : `nothing on "${topic}" — sections: ${sections.map((s) => s.slice(4, s.indexOf("\n"))).join(", ")}`;
+  }
+  return text.length > 24000 ? text.slice(0, 24000) + "\n… (truncated: ask for a narrower topic)" : text;
+}
 
 function snapshot(file: string): string {
   const runtime = process.env.LIL_RUNTIME;
@@ -30,7 +52,7 @@ function snapshot(file: string): string {
 
 // The ONLY tools the model may call. `read` stays (read-only by nature);
 // bash/edit/write/grep/find/ls are excluded. probe covers read-only inspection.
-const ACTIVE_TOOLS = ["read", "probe", "read_clipboard", "read_terminal"];
+const ACTIVE_TOOLS = ["read", "probe", "read_clipboard", "read_terminal", "local_map"];
 
 export default function (pi: ExtensionAPI) {
   // Enforce the read-only tool surface at session start, before any turn.
@@ -64,6 +86,19 @@ export default function (pi: ExtensionAPI) {
         content: [{ type: "text", text: snapshot("term.txt") }],
         details: {},
       };
+    },
+  });
+
+  pi.registerTool({
+    name: "local_map",
+    label: "Local Map",
+    description:
+      "Full detail of the boss's local map (the summary is already in your system prompt): every alias, abbreviation and function definition, all ssh hosts, every shell startup file and what it holds, git aliases, every config path each tool checks and whether it exists. Pass a topic to narrow it: aliases, functions, ssh, git, shell, lookup, services, here, notes.",
+    parameters: Type.Object({
+      topic: Type.Optional(Type.String({ description: "Section to return (e.g. aliases, ssh, lookup). Omit for everything." })),
+    }),
+    async execute(_callId, params) {
+      return { content: [{ type: "text", text: mapDetail(params.topic) }], details: {} };
     },
   });
 

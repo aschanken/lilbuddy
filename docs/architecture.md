@@ -64,6 +64,13 @@ src/
 ├─ doctor.mjs     --doctor
 ├─ sayings.mjs    the sayings pool and its background refresh
 ├─ update.mjs     the forward-only self-update
+├─ map/           the local map (below)
+│  ├─ index.mjs   survey orchestration, cache, prompt + detail rendering
+│  ├─ targets.mjs every tool's config lookup order, includes, apply step
+│  ├─ survey.mjs  witnessed fs access, path expansion, include graphs, provenance
+│  ├─ shellctx.mjs the shell's aliases/functions from the handoff; shadowing; redaction
+│  ├─ here.mjs    the project in cwd, the live session
+│  └─ view.mjs    lil --map
 └─ ui/
    ├─ ansi.mjs    palettes, width-aware string helpers
    ├─ term.mjs    Live (redrawable region) and Keys (raw key reader)
@@ -77,7 +84,7 @@ pi/
 ├─ models.json             the DeepSeek provider, models, prices
 ├─ probe-guard.ts          the read-only guard (pure, unit-tested)
 └─ extensions/
-   └─ lil-context.ts       read_clipboard, read_terminal, probe; pins the tool set
+   └─ lil-context.ts       read_clipboard, read_terminal, local_map, probe; pins the tool set
 ```
 
 ## Design decisions
@@ -258,6 +265,59 @@ bun:
 It is passed with `--append-system-prompt`, and the persona is told to obey
 it: this package manager, this shell's syntax, BSD versus GNU flags, launchd
 versus systemd.
+
+## The local map
+
+The fingerprint says what the machine *is*. The map says where things *live*
+and how this person does things. It is appended after the fingerprint, in
+this order — stable to volatile, so an unchanged prefix keeps hitting the
+provider's prompt cache:
+
+```
+## ENVIRONMENT FINGERPRINT   24h cache
+## LOCAL MAP                 cached; rebuilt when a witnessed path changes
+## THE BOSS'S NOTES          ~/.config/lil/notes.md
+## SHELL STATE               live: aliases/functions from the shell function
+## HERE                      live: the project in cwd
+```
+
+**Static survey** (`map/index.mjs`, data in `map/targets.mjs`). For each tool
+the table gives its candidate paths *in the tool's own lookup order* and
+whether the first or every existing file loads. The survey resolves them,
+follows includes (`survey.includeGraph`), and asks `provenance()` where each
+file really comes from: a symlink into a git repo (and whether the layout is a
+GNU stow package), a chezmoi source (`dot_config/…/x.tmpl`), a yadm or bare
+repo checkout (one `git ls-files`), or a read-only `/nix/store` path. Shell
+startup files get a deeper pass: the real chain (`~/.zshenv` → `$ZDOTDIR/…`),
+`source` lines including `for f in dir/*.zsh(N)` loops, per-file counts of
+aliases, PATH edits, exports, functions and key bindings, and the
+`eval "$(x init …)"` hooks. git config is parsed directly rather than by
+running git, so the result is deterministic and witnessed.
+
+**Witness cache** (`map/survey.mjs`). Every path the survey touches —
+present or absent — is recorded with its lstat/stat mtimes and size. The
+cached map is used until any signature differs, the environment it depended
+on changes, or a day passes. Creating `~/.config/wezterm/wezterm.lua`,
+re-pointing a symlink, installing a binary (its `PATH` directory's mtime
+moves) or updating Lil Buddy itself (the survey witnesses its own modules)
+all re-survey on the next run. A cached run costs a few milliseconds.
+
+**Live parts.** The shell function writes `alias` (plus `declare -F` in bash,
+`${(k)functions}` in zsh, `abbr --show` in fish) into the handoff file before
+starting the engine; `App` reads it before clearing the file for orders. A
+handoff whose first line is `#lil-context` is never an order, so a crash
+can't turn context into a RUN. Inside tmux the running server is asked for
+`#{config_files}` and its live options. `here.mjs` reads the top level of
+cwd and its git root.
+
+**Two renderings.** `renderPrompt()` is a compact summary (`map.txt`);
+`renderFull()` is everything (`map.full.txt`), served section by section by
+the `local_map` tool. Both pass through `homeless()`, which turns the home
+directory into `~` — pi's `read` expands `~`, so nothing absolute is needed.
+
+**Never fatal.** `App` races the survey against a 4-second timer and swallows
+any error into `map.err`: a broken survey costs the answer local knowledge,
+never the answer.
 
 ## Approvals
 

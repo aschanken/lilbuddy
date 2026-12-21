@@ -18,6 +18,8 @@ directory.
 | `LIL_HEAVY_SECS` | `25` | When to show `[HEAVY LOAD]` and the red antenna |
 | `LIL_AUTO_UPDATE` | on | `0` turns off the daily background update check |
 | `LIL_DEMO_SPEED` | `1` | Playback speed for `lil --demo` |
+| `LIL_MAP` | on | `0` stops sending the [local map](#the-local-map); your notes still go |
+| `LIL_MAP_SKIP` | none | Comma-separated map sections to leave out (see [below](#the-local-map)) |
 | `NO_COLOR` | unset | Set (to anything) for no colour at all |
 | `FORCE_COLOR`, `CLICOLOR_FORCE` | unset | Keep colour when output is piped |
 | `COLORTERM` | from terminal | `truecolor` or `24bit` enables smooth fades in the panel |
@@ -50,7 +52,7 @@ when you see them; don't set them yourself.
 | Variable | Set by | Meaning |
 |---|---|---|
 | `LIL_SHELL` | shell function | `zsh`, `bash` or `fish`: the shell the command will run in. Goes into the fingerprint so answers use that shell's syntax. |
-| `LIL_HANDOFF` | shell function | The temp file the engine writes RUN and EDIT orders to |
+| `LIL_HANDOFF` | shell function | The temp file the engine writes RUN and EDIT orders to. On the way in it carries your aliases and functions (first line `#lil-context`); the engine reads them, then clears the file. |
 | `LIL_EDIT` | shell function | `1` when this shell can put a command on the prompt |
 | `LIL_ASK_DIR` | engine, for pi | Where the probe tool leaves approval requests. Empty when nobody can answer. |
 | `PI_CODING_AGENT_DIR` | engine, for pi | Always `<checkout>/pi`. This is what keeps him out of your `~/.pi/agent`. |
@@ -72,6 +74,10 @@ slower next run.
 | `sayings.txt` | The live sayings pool |
 | `sayings.uses`, `sayings.log`, `sayings.lock` | Run counter, refresh log and lock for the pool |
 | `update.checked`, `update.log`, `update.notice` | Last-check stamp, log, and the pending "you were updated" line |
+| `map.json` | The cached survey, with the signature of every path it looked at |
+| `map.txt` | The map text sent with the latest question (`lil --map --raw`) |
+| `map.full.txt` | The full detail the model can pull with the `local_map` tool |
+| `map.err` | Why the latest survey failed, if it did (the question still went) |
 
 To see exactly what he knows about your machine:
 
@@ -85,6 +91,40 @@ manager):
 ```sh
 rm ~/.cache/lil/fingerprint.txt
 ```
+
+## The local map
+
+`lil --map` shows what he knows about your setup; `lil --map --raw` prints
+the exact text sent. How it's built is in
+[architecture](architecture.md#the-local-map).
+
+It needs no tending. The survey reruns by itself when any file it looked at
+changes (or appears), when a directory on your `PATH` changes, when Lil
+Buddy itself is updated, and at least daily.
+
+**Sections** you can leave out with `LIL_MAP_SKIP` (comma-separated):
+
+| Name | What |
+|---|---|
+| `dotfiles` | Dotfiles repos and managers |
+| `places` | Code, download and document directories, cloud drives, Obsidian vaults |
+| `path` | Your own directories on `PATH` |
+| `shell` | Startup files, what they source, where you keep what |
+| any tool id | `tmux`, `wezterm`, `kitty`, `ghostty`, `nvim`, `starship`, `ssh`, `hyprland`, … (`src/map/targets.mjs`) |
+| `git`, `kube` | Global git config; kubectl's current context |
+| `runtimes`, `packages`, `services`, `tools` | Version managers, Homebrew/Brewfile, user services, installed CLIs |
+| `aliases` | Your live aliases, functions and abbreviations |
+| `here` | The current directory's project |
+| `notes` | Your notes |
+
+**Notes** live in `${XDG_CONFIG_HOME:-~/.config}/lil/notes.md` — plain
+Markdown, one fact per line, at most 4,000 characters sent. `lil --note
+<fact>` appends; `lil --note` opens the file in `$VISUAL`/`$EDITOR`.
+
+**Adding a tool** is one entry in the `TARGETS` table in
+`src/map/targets.mjs`: its candidate paths in the tool's own lookup order,
+whether the first or every existing file loads, its include syntax, and how a
+change is applied.
 
 ## The model
 

@@ -108,6 +108,26 @@ cell that names a colour is painted in it:
 That `3,920 tok  $0.0006` in the corner is the whole conversation's bill so
 far. He is cheap to keep around.
 
+### He knows *your* setup
+
+Not where tmux's config usually lives — where yours does. Every question also
+carries a **local map**: the config file each tool actually loads (tmux loads
+`~/.tmux.conf` *and* `~/.config/tmux/tmux.conf`, and he knows it), what it
+sources, whether it's a symlink into your stow-managed dotfiles or a chezmoi
+template or a read-only nix store path, which file you keep your aliases in,
+which of your aliases shadow real commands, and what project you're standing
+in. So "add an alias for this" lands in *your* aliases file, and "run the
+tests" is `pnpm test` because that's what your project uses.
+
+```sh
+lil --map                                  # what he knows (and sends)
+lil --note "the NAS is nas.lan"            # what the disk can't tell him
+```
+
+It re-surveys the moment a file it looked at changes, and never sends your
+home path, file contents or anything that looks like a secret.
+[More](docs/usage.md#what-he-knows-about-your-setup).
+
 ## Install
 
 ```sh
@@ -209,9 +229,9 @@ In WezTerm on macOS, `⌘⏎` and `⌘C` work too
 ```
 lil "…"            a ~40-line shell function (zsh / bash / fish)
   └─ node src/cli.mjs          the engine: plain ESM, zero npm dependencies
-       ├─ snapshot clipboard + scrollback, fingerprint the machine
+       ├─ snapshot clipboard + scrollback, fingerprint the machine, map the setup
        ├─ pi --mode json  →  DeepSeek V4 Flash  →  pi/SYSTEM.md persona
-       │      tools: read · probe (guarded) · read_clipboard · read_terminal
+       │      tools: read · probe (guarded) · read_clipboard · read_terminal · local_map
        ├─ JSON events → live panel;  text → answer, rendered line by line
        ├─ the last ```lilcmd block is held back for the scratchpad
        └─ RUN / EDIT → written to a handoff file → your shell evals it

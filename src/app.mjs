@@ -22,6 +22,8 @@ import { runPi, replay } from "./pi.mjs";
 import { SCENARIOS } from "./demo.mjs";
 import { loadSayings } from "./sayings.mjs";
 import { maybeUpdate, takeNotice } from "./update.mjs";
+import { localMap } from "./map/index.mjs";
+import { readShellContext } from "./map/shellctx.mjs";
 import {
   snapshot, fingerprint, cachedNerd, hasNerdFont, writeClipboard, userVar, osKind, findPi, terminalName,
 } from "./platform.mjs";
@@ -46,6 +48,9 @@ export class App {
     this.shell = env.LIL_SHELL || "";
     this.handoff = env.LIL_HANDOFF || "";
     this.canEdit = Boolean(this.handoff) && env.LIL_EDIT === "1";
+    // The shell function leaves its aliases and functions in the handoff
+    // file; read them before run() clears it for our orders.
+    this.shellCtx = readShellContext(this.handoff, fs);
     this.timeoutMs = (Number(env.LIL_TIMEOUT_SECS) || 120) * 1000;
     this.heavyMs = (Number(env.LIL_HEAVY_SECS) || 25) * 1000;
     this.paraGap = env.LIL_PARA_GAP === "1";
@@ -220,10 +225,10 @@ export class App {
     if (this.demo) {
       handle = replay({ timeline: SCENARIOS[this.demo].build(), onEvent, speed: Number(this.env.LIL_DEMO_SPEED) || 1 });
     } else {
-      const [, fp] = await Promise.all([snapshot(this.runtime), fingerprint(this.runtime, this.shell)]);
+      const [, fp, map] = await Promise.all([snapshot(this.runtime), fingerprint(this.runtime, this.shell), this.#localMap()]);
       if (cachedNerd(this.runtime) !== null) this.nerd = cachedNerd(this.runtime);
       handle = runPi({
-        prompt, home: this.home, runtime: this.runtime, fingerprint: fp,
+        prompt, home: this.home, runtime: this.runtime, fingerprint: map ? `${fp}\n${map}` : fp,
         timeoutMs: this.timeoutMs, onEvent, env: this.env, askDir: canAsk ? askDir : "",
       });
     }
@@ -283,6 +288,21 @@ export class App {
       return { ok: false, rc: 2 };
     }
     return { ok: true, raw: stream.raw, cmd: extractCmd(stream.raw) };
+  }
+
+  // The local map is context, never a gate: a slow or broken survey costs the
+  // answer some local knowledge, not the answer itself.
+  async #localMap() {
+    const failed = (err) => {
+      try { fs.writeFileSync(path.join(this.runtime, "map.err"), String(err?.stack || err)); } catch { /* nowhere to say it */ }
+      return "";
+    };
+    const survey = localMap({
+      runtime: this.runtime, env: this.env, shell: this.shell, term: terminalName(), shellCtx: this.shellCtx,
+    }).then((m) => m.prompt, failed);
+    let timer;
+    const late = new Promise((resolve) => { timer = setTimeout(() => resolve(failed("survey took longer than 4s")), 4000); });
+    try { return await Promise.race([survey, late]); } finally { clearTimeout(timer); }
   }
 
   // A line mid-reveal: the part already decrypted, then a short junk edge.
