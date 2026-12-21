@@ -17,6 +17,9 @@ function lil --description "Lil Buddy — pocket sysadmin"
     end
     set -l handoff (command mktemp (set -q TMPDIR; and echo $TMPDIR; or echo /tmp)/lil-handoff.XXXXXX)
     or return 1
+    # What only this shell knows (aliases, abbreviations) rides to the engine
+    # in the handoff file; the engine reads it, then clears it for its orders.
+    begin; echo '#lil-context'; alias; echo '#abbr'; abbr --show; end >$handoff 2>/dev/null
     LIL_HOME=$LIL_HOME LIL_SHELL=fish LIL_EDIT=1 LIL_HANDOFF=$handoff command node $LIL_HOME/src/cli.mjs $argv
     set -l rc $status
     if test -s $handoff

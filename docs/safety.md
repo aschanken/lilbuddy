@@ -28,8 +28,12 @@ pi ships with `bash`, `edit` and `write` tools. Lil Buddy removes them twice:
   active tool set is pinned to exactly
 
   ```
-  read   probe   read_clipboard   read_terminal
+  read   probe   read_clipboard   read_terminal   local_map
   ```
+
+  `read_clipboard`, `read_terminal` and `local_map` only read files the
+  engine wrote into `~/.cache/lil` before pi started (`local_map` reads only
+  the copy made for this run).
 
 Either would do. Both are there so that one mistake can't undo the other —
 including someone running pi by hand against this config directory.
@@ -201,6 +205,14 @@ Sent with every question:
   userland, terminal, package managers, init system, session type, clipboard
   tools, and the versions of tmux, node, python3, git and bun. No hostnames,
   usernames or paths.
+- the **local map** (`lil --map` shows it; `lil --map --raw` is the exact
+  text): where your config files are, relative to `~`; which dotfiles manager
+  owns them; the names of your aliases, functions, git aliases, ssh host
+  aliases, user services and installed tools; your kubectl context name; the
+  current directory as `~/…` with its project's scripts and targets; and your
+  notes. Never file contents, never your git identity, never absolute home
+  paths. Alias definitions shown as "shadowing" are scrubbed of anything that
+  looks like a secret. `LIL_MAP=0` turns it off.
 
 Sent only if the model asks for it:
 
@@ -208,7 +220,10 @@ Sent only if the model asks for it:
 - your **clipboard** and **terminal scrollback** snapshots (last 8,000
   characters each);
 - the contents of files he opens with pi's `read` tool, or with `cat`,
-  `head` and the like.
+  `head` and the like;
+- the map's **full detail** (`local_map`): every alias and git-alias
+  definition (scrubbed the same way), all ssh host aliases, every config path
+  checked.
 
 That last point deserves plain words: *read-only is not the same as private.*
 He cannot change a file, but he can read any file your user can, and what he

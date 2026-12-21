@@ -158,7 +158,7 @@ export function piArgs({ runtime, fingerprint, prompt }) {
 // `onEvent` receives the normalised events; `handle.abort()` stops the run.
 // `askDir`, when given, is where the probe tool may leave approval requests
 // for the human (see pi/probe-guard.ts); without it, such probes are blocked.
-export function runPi({ prompt, home, runtime, fingerprint, timeoutMs = 120000, onEvent, env = process.env, askDir = "" }) {
+export function runPi({ prompt, home, runtime, fingerprint, timeoutMs = 120000, onEvent, env = process.env, askDir = "", mapFile = "" }) {
   const outFile = path.join(runtime, "last.out");
   const errFile = path.join(runtime, "last.err");
   fs.writeFileSync(outFile, "");
@@ -173,7 +173,7 @@ export function runPi({ prompt, home, runtime, fingerprint, timeoutMs = 120000, 
   const bin = findPi(env) || "pi";
   const child = spawn(bin, piArgs({ runtime, fingerprint, prompt }), {
     cwd: runtime,
-    env: { ...env, PI_CODING_AGENT_DIR: path.join(home, "pi"), LIL_RUNTIME: runtime, LIL_ASK_DIR: askDir },
+    env: { ...env, PI_CODING_AGENT_DIR: path.join(home, "pi"), LIL_RUNTIME: runtime, LIL_ASK_DIR: askDir, LIL_MAP_FILE: mapFile },
     stdio: ["ignore", "pipe", "pipe"],
   });
 

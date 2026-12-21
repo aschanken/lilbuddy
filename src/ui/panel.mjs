@@ -41,6 +41,7 @@ const TOOL_LABELS = {
   probe: ["PROBE", (a) => a?.command || ""],
   read_clipboard: ["CLIPBOARD", () => "reading what you copied"],
   read_terminal: ["TERMINAL", () => "reading your scrollback"],
+  local_map: ["MAP", (a) => (a?.topic ? `unfolding the map: ${a.topic}` : "unfolding the local map")],
   read: ["READ", (a) => a?.path || a?.file_path || ""],
 };
 

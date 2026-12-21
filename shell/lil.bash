@@ -20,6 +20,9 @@ lil() {
   # Locals are prefixed because the eval'd command can see them.
   local _lil_handoff _lil_rc _lil_action _lil_cmd
   _lil_handoff="$(command mktemp "${TMPDIR:-/tmp}/lil-handoff.XXXXXX")" || return 1
+  # What only this shell knows (aliases, functions) rides to the engine in the
+  # handoff file; the engine reads it, then clears the file for its orders.
+  { echo '#lil-context'; builtin alias; echo '#functions'; declare -F; } >| "$_lil_handoff" 2>/dev/null
   LIL_HOME="$LIL_HOME" LIL_SHELL=bash LIL_EDIT="$_LIL_EDIT" LIL_HANDOFF="$_lil_handoff" \
     command node "$LIL_HOME/src/cli.mjs" "$@"
   _lil_rc=$?

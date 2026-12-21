@@ -9,6 +9,8 @@ import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
+import { parseShellContext } from "../src/map/shellctx.mjs";
+
 const repo = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const has = (cmd) => spawnSync("sh", ["-c", `command -v ${cmd}`]).status === 0;
 
@@ -19,6 +21,7 @@ function stubHome() {
   fs.writeFileSync(path.join(home, "src", "cli.mjs"), `
     import fs from "node:fs";
     fs.writeFileSync(process.env.STUB_SEEN, JSON.stringify({ argv: process.argv.slice(2), shell: process.env.LIL_SHELL, edit: process.env.LIL_EDIT }));
+    if (process.env.STUB_CTX) fs.writeFileSync(process.env.STUB_CTX, fs.readFileSync(process.env.LIL_HANDOFF, "utf8"));
     if (process.env.STUB_ACTION) fs.writeFileSync(process.env.LIL_HANDOFF, process.env.STUB_ACTION + "\\n" + process.env.STUB_CMD + "\\n");
     process.exitCode = Number(process.env.STUB_RC || 0);
   `);
@@ -74,6 +77,45 @@ test("fish: RUN executes in the calling shell", { skip: !has("fish") }, () => {
     { STUB_ACTION: "run", STUB_CMD: "cd /tmp; and set -g LIL_MARK vault111" });
   assert.match(r.stdout, /pwd=\/tmp mark=vault111/, r.stderr);
   assert.deepEqual(r.seen, { argv: ["go"], shell: "fish", edit: "1" });
+  assert.deepEqual(r.left, []);
+});
+
+// --- what only the shell knows reaches the engine ---------------------------
+
+function shellContext(shell, args, script) {
+  const ctxFile = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "lil-ctx-")), "ctx");
+  const r = runShell(shell, args, script, { STUB_CTX: ctxFile });
+  const raw = fs.existsSync(ctxFile) ? fs.readFileSync(ctxFile, "utf8") : "";
+  return { ...r, raw, ctx: parseShellContext(raw) };
+}
+
+test("zsh: aliases and functions ride to the engine; a context-only handoff runs nothing", { skip: !has("zsh") }, () => {
+  const r = shellContext("zsh", ["-f", "-c"],
+    `source ${repo}/shell/lil.zsh; alias ls='eza --icons'; alias q="echo it's"; mkcd() { :; }; lil hi; print -r -- "rc=$? pwd=$PWD"`);
+  assert.match(r.stdout, /rc=0 pwd=\/$/m, r.stderr);
+  assert.ok(r.ctx, r.raw);
+  assert.deepEqual(r.ctx.aliases.find((a) => a.name === "ls"), { name: "ls", value: "eza --icons" });
+  assert.deepEqual(r.ctx.aliases.find((a) => a.name === "q"), { name: "q", value: "echo it's" });
+  assert.ok(r.ctx.functions.includes("mkcd"));
+  assert.ok(!r.ctx.functions.includes("lil") && !r.ctx.aliases.some((a) => a.name === "lil"), "lil itself is not the boss's setup");
+  assert.deepEqual(r.left, []);
+});
+
+test("bash: aliases and functions ride to the engine", { skip: !has("bash") }, () => {
+  const r = shellContext("bash", ["--norc", "-c"],
+    `shopt -s expand_aliases; source ${repo}/shell/lil.bash; alias ls='eza --icons'; alias q="echo it's"; mkcd() { :; }; lil hi; echo "rc=$?"`);
+  assert.match(r.stdout, /rc=0/, r.stderr);
+  assert.deepEqual(r.ctx.aliases.find((a) => a.name === "q"), { name: "q", value: "echo it's" });
+  assert.ok(r.ctx.functions.includes("mkcd"));
+  assert.deepEqual(r.left, []);
+});
+
+test("fish: aliases and abbreviations ride to the engine", { skip: !has("fish") }, () => {
+  const r = shellContext("fish", ["--no-config", "-c"],
+    `source ${repo}/shell/lil.fish; alias ll 'eza -l'; abbr -a gco git checkout; lil hi; echo "rc=$status"`);
+  assert.match(r.stdout, /rc=0/, r.stderr);
+  assert.deepEqual(r.ctx.aliases.find((a) => a.name === "ll"), { name: "ll", value: "eza -l" });
+  assert.deepEqual(r.ctx.abbrs.find((a) => a.name === "gco"), { name: "gco", value: "git checkout" });
   assert.deepEqual(r.left, []);
 });
 

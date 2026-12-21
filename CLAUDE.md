@@ -22,6 +22,8 @@ lil <prompt>                    shell function (shell/lil.{zsh,bash,fish}) or bi
        ├─ render.mjs     markdown → ANSI (Renderer, AnswerStream), scratchpad box
        ├─ lilcmd.mjs     the answer contract: last ```lilcmd / <lilcmd> block
        ├─ update.mjs     daily background fast-forward of the checkout; --update
+       ├─ map/           the LOCAL MAP: where this user's config really lives,
+       │                 who manages it, live aliases, the project in cwd; --map
        ├─ ui/panel.mjs   the live panel (speech, thought ticker, tools, meta)
        ├─ ui/sprite.mjs  Lil Buddy: 16×12 half-block pixels, moods, CRT power
        ├─ ui/decrypt.mjs the RobCo decryption line
@@ -54,6 +56,22 @@ Key design facts:
   progress.
 - **Isolation**: `PI_CODING_AGENT_DIR=<repo>/pi` keeps Lil Buddy away from a
   user's main `~/.pi/agent`. Never write to `~/.pi/agent/`.
+- **The local map** (`src/map/`): per-tool config resolution in each tool's
+  own lookup order (`targets.mjs` is the knowledge — add tools there),
+  include graphs, provenance (stow / chezmoi / yadm / bare repo / nix store),
+  shell conventions. Cached in `map.json` and rebuilt when any *witnessed*
+  path changes (absent ones too, PATH dirs, and `src/map/` itself) — never on
+  a timer alone. Prompt order is stable → volatile (map, notes, shell state,
+  HERE) so the provider prefix cache hits; keep renders deterministic (no
+  timestamps). Paths leave the machine only as `~/…` (`homeless()`), never
+  file contents, git identity or unredacted alias values. The survey is
+  never fatal: `App` races it against 4s and logs to `map.err` — so it must
+  never block synchronously (only regular files are opened; a FIFO would
+  hang). Each run hands pi its own detail file via `LIL_MAP_FILE`.
+- **Shell context rides in the handoff file**: the shell functions write
+  `#lil-context` + `alias`/functions/abbrs into `LIL_HANDOFF` before starting
+  the engine; `App` reads it in its constructor, then `run()` clears the
+  file. A first line of `#lil-context` is never an order.
 - **Snapshot-at-invocation**: clipboard/terminal are captured *before* pi
   starts. The extension tools only read those files via `$LIL_RUNTIME`, which
   `pi.mjs` exports into pi's environment.
@@ -70,7 +88,8 @@ Key design facts:
   token counter estimates until then.
 - **He looks, the human decides — enforced at the tool layer, twice**:
   `--exclude-tools bash,edit,write` on the CLI AND `pi.setActiveTools([read,
-  probe, read_clipboard, read_terminal])` on session_start in the extension.
+  probe, read_clipboard, read_terminal, local_map])` on session_start in the
+  extension. `local_map` only reads this run's `$LIL_MAP_FILE`.
   The `probe` tool (pi/probe-guard.ts) has three tiers: **allow** (a read-only
   allowlist, each command narrowed to read-only flags/subcommands, plus
   `<tool> --version|--help|-V`), **ask** (everything else: runs only after the
@@ -112,6 +131,7 @@ Key design facts:
 | Path | Owns |
 |---|---|
 | `src/` | the engine (see the tree above) |
+| `src/map/targets.mjs` | where every tool looks for its config, in its own order; includes; apply step |
 | `shell/lil.{zsh,bash,fish}` | per-shell function: launch the engine, carry out the handoff |
 | `bin/lil` | POSIX launcher for other shells and scripts |
 | `lil.zsh`, `install.zsh` | back-compat shims for installs made by the zsh-only version |
@@ -119,7 +139,7 @@ Key design facts:
 | `pi/SYSTEM.md` | the persona (voice + answer contract) — taste-bearing, edit deliberately |
 | `pi/models.json` | deepseek provider; `apiKey` MUST stay `"$DEEPSEEK_API_KEY"` (env form), never a literal |
 | `pi/settings.json` | defaultProvider/defaultModel/defaultThinkingLevel |
-| `pi/extensions/lil-context.ts` | `read_clipboard` / `read_terminal` / `probe` tools, pins the tool surface |
+| `pi/extensions/lil-context.ts` | `read_clipboard` / `read_terminal` / `local_map` / `probe` tools, pins the tool surface |
 | `pi/probe-guard.ts` | the read-only guard (pure, unit-tested) |
 | `integrations/wezterm-lil.lua` | Cmd-chord enhancement snippet (user pastes into wezterm.lua) |
 | `sayings.txt` | seed sayings pool |
@@ -138,8 +158,10 @@ never commit them.
   `--exclude-tools`, `--session`, `--append-system-prompt`, and
   `PI_CODING_AGENT_DIR` — all present in both. Check any new flag against the
   oldest version before using it. Verified
-  2026-11-25 on Linux against a local OpenAI-compatible mock: extension loads,
-  tool surface is exactly `read, read_clipboard, read_terminal, probe`.
+  2026-12-21 on Linux, 0.82.1 and 1.6.1, against a local OpenAI-compatible
+  mock: extension loads, tool surface is exactly `read, read_clipboard,
+  read_terminal, local_map, probe`, and a `local_map` call round-trips. pi's
+  `read` expands `~` in both, which is why the map never needs absolute paths.
 - The engine itself only needs Node ≥ 20 and no packages. Do not add npm
   dependencies; `install.sh` assumes there is nothing to `npm install`.
 - Kitty keyboard protocol is NOT reliable inside tmux — do not build on it.
@@ -165,6 +187,8 @@ lil --demo port                           # the full experience, no key needed
 lil --demo danger ; lil --demo blocked ; lil --demo error
 LIL_MOTION=compact lil --demo port        # the one-line fallback
 lil --doctor                              # this machine
+lil --map                                 # what he knows about this setup
+lil --map --raw | wc -c                   # what that costs per question
 # real pi, isolated config, model present
 PI_CODING_AGENT_DIR=$PWD/pi pi --list-models | head -20
 # live smoke, non-interactive (plain output, no keys)

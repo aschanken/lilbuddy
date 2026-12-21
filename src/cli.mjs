@@ -30,6 +30,8 @@ function help() {
     `  ${k("lil")}                                      ${d("ask without fighting shell quoting")}`,
     `  ${k("lil --demo")} ${d("[" + Object.keys(SCENARIOS).join("|") + "]")}   ${d("watch him work, no API key needed")}`,
     `  ${k("lil --doctor")}                             ${d("check this machine is set up")}`,
+    `  ${k("lil --map")} ${d("[--raw]")}                        ${d("what he knows about your setup (and sends)")}`,
+    `  ${k('lil --note "my NAS is nas.lan"')}           ${d("teach him something; bare --note edits the notes")}`,
     `  ${k("lil --update")}                             ${d("update now (it also checks by itself once a day)")}`,
     `  ${k("lil --version")}  ${k("lil --help")}`,
     "",
@@ -38,6 +40,7 @@ function help() {
     "",
     `  ${d("Tuning (env):")} LIL_MOTION=full|compact|off  LIL_RAMP=classic  LIL_PARA_GAP=1`,
     `                LIL_NERD_FONT=0|1  LIL_TIMEOUT_SECS=120  LIL_HEAVY_SECS=25  LIL_AUTO_UPDATE=0  NO_COLOR=1`,
+    `                LIL_MAP=0  LIL_MAP_SKIP=ssh,aliases,here,…`,
   ].join("\n");
 }
 
@@ -50,6 +53,41 @@ async function main(argv) {
   if (first === "--doctor") {
     const { doctor } = await import("./doctor.mjs");
     return doctor({ home: HOME, runtime: RUNTIME });
+  }
+  if (first === "--map") {
+    const { localMap } = await import("./map/index.mjs");
+    const { mapScreen } = await import("./map/view.mjs");
+    const { readShellContext } = await import("./map/shellctx.mjs");
+    const { terminalName, cachedNerd } = await import("./platform.mjs");
+    fs.mkdirSync(RUNTIME, { recursive: true });
+    const map = await localMap({
+      runtime: RUNTIME, shell: process.env.LIL_SHELL || "", term: terminalName(),
+      shellCtx: readShellContext(process.env.LIL_HANDOFF, fs),
+    });
+    if (rest[0] === "--raw") process.stdout.write(map.prompt);
+    else console.log(mapScreen(map, { cols: process.stdout.columns || 100, nerd: cachedNerd(RUNTIME) ?? true, runtime: RUNTIME }));
+    return 0;
+  }
+  if (first === "--note" || first === "--notes") {
+    const { notesFile, readNotes } = await import("./map/index.mjs");
+    const file = notesFile();
+    const text = rest.join(" ").trim();
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    if (text) {
+      const prev = fs.existsSync(file) ? fs.readFileSync(file, "utf8") : "";
+      fs.appendFileSync(file, `${prev && !prev.endsWith("\n") ? "\n" : ""}- ${text.replace(/\s*\n\s*/g, " ")}\n`);
+      console.log(`${PAL.GREEN} ☑ noted — he'll know that from now on.${PAL.RESET}${PAL.GRAY}  (${file})${PAL.RESET}`);
+      return 0;
+    }
+    const editor = process.env.VISUAL || process.env.EDITOR;
+    if (editor && process.stdout.isTTY && process.stdin.isTTY) {
+      if (!fs.existsSync(file)) fs.writeFileSync(file, "# Things Lil Buddy should know about this setup. One fact per line.\n");
+      const { spawnSync } = await import("node:child_process");
+      return spawnSync("/bin/sh", ["-c", `${editor} "$1"`, "sh", file], { stdio: "inherit" }).status ?? 1;
+    }
+    const notes = readNotes();
+    console.log(notes ? `${notes}\n${PAL.GRAY}(${file})${PAL.RESET}` : `${PAL.GRAY}No notes yet. Teach him: lil --note "the NAS is nas.lan"  (${file})${PAL.RESET}`);
+    return 0;
   }
   if (first === "--update") {
     const { update } = await import("./update.mjs");

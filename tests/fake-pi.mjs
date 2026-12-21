@@ -20,6 +20,8 @@ if (process.env.FAKE_PI_ARGS_OUT) {
     cwd: process.cwd(),
     PI_CODING_AGENT_DIR: process.env.PI_CODING_AGENT_DIR,
     LIL_RUNTIME: process.env.LIL_RUNTIME,
+    LIL_MAP_FILE: process.env.LIL_MAP_FILE,
+    mapFileText: process.env.LIL_MAP_FILE && fs.existsSync(process.env.LIL_MAP_FILE) ? fs.readFileSync(process.env.LIL_MAP_FILE, "utf8") : null,
     stdinIsTTY: Boolean(process.stdin.isTTY),
   }));
 }

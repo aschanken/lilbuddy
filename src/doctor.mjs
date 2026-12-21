@@ -8,6 +8,8 @@ import { PAL, caps, fit } from "./ui/ansi.mjs";
 import { header } from "./ui/panel.mjs";
 import { drawBuddy } from "./ui/sprite.mjs";
 import { findPi, run, osKind, clipboardTools, terminalName, hasNerdFont } from "./platform.mjs";
+import { localMap } from "./map/index.mjs";
+import { readShellContext } from "./map/shellctx.mjs";
 
 export async function doctor({ home, runtime, env = process.env, out = process.stdout }) {
   const checks = [];
@@ -41,6 +43,20 @@ export async function doctor({ home, runtime, env = process.env, out = process.s
   add(Boolean(shell && env.LIL_HANDOFF), "shell integration",
     shell ? `${shell} — RUN executes in this shell` : "not loaded — RUN falls back to a child shell",
     `${path.join(home, "install.sh")}  then open a new shell`);
+
+  // The local map: what he knows about this setup. Shells opened before an
+  // update still run the old `lil` function, which sends no aliases.
+  try {
+    const ctx = readShellContext(env.LIL_HANDOFF, fs);
+    const m = await localMap({ runtime, env, shell: shell || "", term, shellCtx: ctx });
+    const configs = m.data.targets.filter((t) => t.files.length).length + (m.data.git?.files.length ? 1 : 0);
+    const managed = m.data.dotfiles.length ? ` · dotfiles: ${m.data.dotfiles[0].split(" — ")[0]}` : "";
+    const sees = ctx ? ` · sees ${ctx.aliases.length} aliases` : "";
+    add(!shell || Boolean(ctx), "local map", `${m.data.shell?.name || "?"} · ${configs} configs${managed}${sees}`,
+      "open a new shell so the updated lil function can share your aliases (lil --map shows it all)");
+  } catch (err) {
+    add(false, "local map", `survey failed: ${err?.message || err}`, `see lil --map`);
+  }
 
   const clip = clipboardTools().map(([n]) => n);
   const ssh = Boolean(env.SSH_TTY || env.SSH_CONNECTION);

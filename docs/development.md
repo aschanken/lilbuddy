@@ -200,5 +200,7 @@ browser, and capturing a frame.
   stand-in for pi, set with `LIL_PI_BIN`. The approval in `ask.png` goes
   through the real guard and file handshake.
 - `doctor.png` is `lil --doctor` on a machine with nothing set up.
+- `map.png` is `lil --map` in a scripted home (stow-managed dotfiles, ZDOTDIR,
+  both tmux files, a pnpm project) with a handoff file carrying aliases.
 
 All were taken with `LIL_NERD_FONT=0`, at 100 columns.
